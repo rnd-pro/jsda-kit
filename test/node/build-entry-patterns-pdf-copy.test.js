@@ -104,6 +104,24 @@ describe('SSG entry patterns, PDFs, and static copy', () => {
     assert.equal(fs.existsSync(path.join(distDir, 'report.pdf')), false);
   });
 
+  it('creates missing output directories whose names contain dots', async () => {
+    let srcDir = path.join(tmpRoot, 'src/static');
+    let distDir = path.join(tmpRoot, 'site.example.com/v1.2');
+    writeFixture(path.join(srcDir, 'index.html.js'), `export default '<main>Index</main>';\n`);
+    writeFixture(path.join(srcDir, 'docs.v2/index.html.js'), `export default '<main>Docs</main>';\n`);
+    writeFixture(path.join(srcDir, 'copy-assets.v1/logo.txt'), 'logo');
+
+    CFG.static.sourceDir = relPath(srcDir);
+    CFG.static.outputDir = relPath(distDir);
+    CFG.static.entryPatterns = ['index.html.js'];
+
+    await build();
+
+    assert.equal(readFixture(path.join(distDir, 'index.html')), '<main>Index</main>');
+    assert.equal(readFixture(path.join(distDir, 'docs.v2/index.html')), '<main>Docs</main>');
+    assert.equal(readFixture(path.join(distDir, 'assets.v1/logo.txt')), 'logo');
+  });
+
   it('copies zero-config copy-* folders without processing JSDA files inside them', async () => {
     let srcDir = path.join(tmpRoot, 'src/static');
     let distDir = path.join(tmpRoot, 'dist');
