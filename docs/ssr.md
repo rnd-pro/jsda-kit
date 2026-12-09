@@ -137,6 +137,10 @@ let result = await wcSsr('<app-hello></app-hello>', {
 | `closeToken` | `string` | `']}'` | Token close delimiter |
 | `ssrOptions` | `Object` | `{}` | Options passed to `SSR.processHtml()` |
 
+Calls with the same `imports` share one SSR session: components are imported once and reused until one of the imported files (or a file a barrel re-exports) changes. DOM globals such as `window` and `document` exist only while a render runs. Module-level state in components therefore persists across renders of the same session.
+
+`build()` closes the session when it finishes. Call `closeSsrSession()` from `jsda-kit/node` to release it yourself, and always before using `SSR.init()` and `SSR.destroy()` directly in the same process.
+
 ### Direct SSR Access
 
 For advanced usage, the Symbiote.js `SSR` class is re-exported:

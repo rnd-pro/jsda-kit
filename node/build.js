@@ -9,14 +9,12 @@ import { minifyTemplates } from 'esbuild-minify-templates';
 import { Log } from '../node/Log.js';
 import { htmlMin } from './htmlMin.js';
 import { cssMin } from './cssMin.js';
-import { wcSsr } from './wcSsr.js';
+import { wcSsr, closeSsrSession } from './wcSsr.js';
+import { withProjectStructureCache } from './getProjectStructure.js';
 import { getJsdaOutput } from './getJsdaOutput.js';
 import { getExternalDeps } from '../server/getExternalDeps.js';
 import { generateSitemap } from './sitemap.js';
-
-/** @type {Promise<any> | null} */
-let pdfBrowserPromise = null;
-let importOptional = Function('specifier', 'return import(specifier)');
+import { htmlToPdf, closePdfBrowser } from './htmlToPdf.js';
 
 /**
  * @param {String} filePath
@@ -227,63 +225,6 @@ function getStaticEntries() {
   return (findFiles(CFG.static.sourceDir, ['.js'], []) || [])
     .filter((filePath) => !isStaticExcluded(filePath))
     .filter(isStaticEntry);
-}
-
-/**
- * @returns {Promise<any>}
- */
-async function getPdfBrowser() {
-  if (!pdfBrowserPromise) {
-    pdfBrowserPromise = (async () => {
-      try {
-        let puppeteer = await importOptional('puppeteer');
-        return await puppeteer.default.launch(CFG.static.pdf?.launchOptions || {});
-      } catch (error) {
-        pdfBrowserPromise = null;
-        let code = error && typeof error === 'object' && 'code' in error
-          ? /** @type {{ code?: string }} */ (error).code
-          : '';
-        if (code === 'ERR_MODULE_NOT_FOUND') {
-          throw new Error('Puppeteer is required to generate PDF entries. Install it in your project with: npm install -D puppeteer');
-        }
-        throw error;
-      }
-    })();
-  }
-  return pdfBrowserPromise;
-}
-
-async function closePdfBrowser() {
-  if (!pdfBrowserPromise) return;
-  let browserPromise = pdfBrowserPromise;
-  pdfBrowserPromise = null;
-  try {
-    let browser = await browserPromise;
-    await browser.close();
-  } catch {
-    // Preserve the original render/import failure.
-  }
-}
-
-/**
- * @param {String} html
- * @param {Object} [endpointPdfOptions]
- * @returns {Promise<Buffer>}
- */
-async function htmlToPdf(html, endpointPdfOptions = {}) {
-  let browser = await getPdfBrowser();
-  let page = await browser.newPage();
-  try {
-    await page.setContent(html, { waitUntil: CFG.static.pdf?.waitUntil || 'load' });
-    let pdfOptions = {
-      printBackground: true,
-      ...(CFG.static.pdf?.options || {}),
-      ...endpointPdfOptions,
-    };
-    return Buffer.from(await page.pdf(pdfOptions));
-  } finally {
-    await page.close();
-  }
 }
 
 /**
@@ -511,9 +452,9 @@ function copyStaticFiles(writtenPaths) {
 }
 
 /**
- * @param {{ pdf?: Boolean }} [options]
+ * @param {{ pdf?: Boolean }} options
  */
-export async function build(options = {}) {
+async function runBuild(options) {
   let writtenPaths = new Set();
   let entryArr = getStaticEntries();
   let regularEntries = entryArr.filter((entryPath) => !isPdfEntry(entryPath));
@@ -532,6 +473,17 @@ export async function build(options = {}) {
   }
   copyStaticFiles(writtenPaths);
   await generateSitemap();
+}
+
+/**
+ * @param {{ pdf?: Boolean }} [options]
+ */
+export async function build(options = {}) {
+  try {
+    await withProjectStructureCache(() => runBuild(options));
+  } finally {
+    await closeSsrSession();
+  }
 }
 
 export {

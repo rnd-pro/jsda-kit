@@ -1,4 +1,4 @@
-import { readFileSync } from 'fs';
+import { readFileSync, statSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { SSR } from '@symbiotejs/symbiote/node/SSR.js';
 import { Log } from './Log.js';
@@ -16,22 +16,40 @@ let ssrImportId = 0;
  */
 
 /**
- * Import component modules into the current SSR session.
- * Resolves barrel file re-exports and applies cache-busting to each inner module
- * so `.reg()` calls re-execute against the fresh SSR DOM on every session.
+ * @typedef {Object} SsrModule
+ * @property {string} url
+ * @property {string} failureMessage
+ * @property {string} failureTarget
+ */
+
+/**
+ * One SSR environment with its imported components, reused while the imported files stay unchanged.
+ * Its globals (document, window, and others) are present only during a render.
+ * @typedef {Object} SsrSession
+ * @property {string} key
+ * @property {PropertyKey[]} globalNames Globals added by SSR.init()
+ * @property {Map<PropertyKey, PropertyDescriptor>} suspendedGlobals
+ */
+
+/** @type {SsrSession | null} */
+let session = null;
+
+/**
+ * Resolves component modules in import order. Barrel files contribute their relative
+ * re-exports and imports first, so `.reg()` calls run against the session's DOM.
  *
  * @param {string[]} imports
+ * @returns {SsrModule[]}
  */
-async function loadSsrImports(imports) {
-  // Consecutive sessions can start within the same millisecond.
-  let importQuery = '?ssr=' + ++ssrImportId;
+function resolveSsrModules(imports) {
+  /** @type {SsrModule[]} */
+  let modules = [];
   for (let imp of imports) {
     let fileUrl = pth(imp, true);
-    let filePath = fileURLToPath(fileUrl);
     /** @type {string} */
     let source;
     try {
-      source = readFileSync(filePath, 'utf8');
+      source = readFileSync(fileURLToPath(fileUrl), 'utf8');
     } catch (e) {
       Log.warn('[WC SSR] Cannot read import:', imp, e.message);
       continue;
@@ -59,24 +77,139 @@ async function loadSsrImports(imports) {
       barrelSpecifiers.add(match[1]);
     }
 
-    if (barrelSpecifiers.size) {
-      // Barrel file — import each inner module individually with cache-busting
-      for (let specifier of barrelSpecifiers) {
-        let resolved = new URL(specifier, fileUrl).href;
-        try {
-          await import(resolved + importQuery);
-        } catch (e) {
-          Log.warn('[WC SSR] Failed to import re-export:', specifier, e.message);
-        }
-      }
+    for (let specifier of barrelSpecifiers) {
+      modules.push({
+        url: new URL(specifier, fileUrl).href,
+        failureMessage: '[WC SSR] Failed to import re-export:',
+        failureTarget: specifier,
+      });
     }
 
     // Always import the file itself — it may define its own components
     // alongside barrel re-exports
+    modules.push({
+      url: fileUrl,
+      failureMessage: '[WC SSR] Failed to import:',
+      failureTarget: imp,
+    });
+  }
+  return modules;
+}
+
+/**
+ * @param {SsrModule[]} modules
+ * @returns {string}
+ */
+function getSessionKey(modules) {
+  return modules.map(({ url }) => {
+    let stat = statSync(fileURLToPath(url), {
+      throwIfNoEntry: false,
+    });
+    return url + '@' + (stat?.mtimeMs ?? 0);
+  }).join('\n');
+}
+
+/**
+ * Cache-busting gives each session fresh module instances that register in its own registry.
+ * @param {SsrModule[]} modules
+ */
+async function importSsrModules(modules) {
+  let importQuery = '?ssr=' + ++ssrImportId;
+  for (let { url, failureMessage, failureTarget } of modules) {
     try {
-      await import(fileUrl + importQuery);
+      await import(url + importQuery);
     } catch (e) {
-      Log.warn('[WC SSR] Failed to import:', imp, e.message);
+      Log.warn(failureMessage, failureTarget, e.message);
+    }
+  }
+}
+
+function suspendSessionGlobals() {
+  for (let name of session.globalNames) {
+    let descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+    if (descriptor) {
+      session.suspendedGlobals.set(name, descriptor);
+      Reflect.deleteProperty(globalThis, name);
+    }
+  }
+}
+
+function resumeSessionGlobals() {
+  for (let [name, descriptor] of session.suspendedGlobals) {
+    Object.defineProperty(globalThis, name, descriptor);
+  }
+  session.suspendedGlobals.clear();
+}
+
+/**
+ * Leaves the new session's globals in place for the render that follows.
+ * @param {string} key
+ * @param {SsrModule[]} modules
+ */
+async function openSession(key, modules) {
+  closeSession();
+  let globalsBefore = new Set(Reflect.ownKeys(globalThis));
+  await SSR.init();
+  session = {
+    key,
+    globalNames: Reflect.ownKeys(globalThis).filter((name) => !globalsBefore.has(name)),
+    suspendedGlobals: new Map(),
+  };
+  await importSsrModules(modules);
+}
+
+/**
+ * Expects the session's globals to be suspended.
+ */
+function closeSession() {
+  if (!session) return;
+  session = null;
+  SSR.destroy();
+}
+
+/** @type {Promise<void>} */
+let _ssrLock = Promise.resolve();
+
+/**
+ * Serializes SSR work — SSR.init/processHtml/destroy use shared global state.
+ * @template T
+ * @param {() => Promise<T>} task
+ * @returns {Promise<T>}
+ */
+async function withSsrLock(task) {
+  /** @type {() => void} */
+  let unlock = () => {};
+  let prev = _ssrLock;
+  _ssrLock = new Promise((resolve) => { unlock = resolve; });
+  await prev;
+  try {
+    return await task();
+  } finally {
+    unlock();
+  }
+}
+
+/**
+ * @param {String} html
+ * @param {string[]} imports
+ * @param {{ nonce?: string }} ssrOptions
+ * @returns {Promise<String>}
+ */
+async function renderInSession(html, imports, ssrOptions) {
+  let modules = resolveSsrModules(imports);
+  let key = getSessionKey(modules);
+  try {
+    if (session?.key === key) {
+      resumeSessionGlobals();
+    } else {
+      await openSession(key, modules);
+    }
+    return await SSR.processHtml(html, ssrOptions);
+  } finally {
+    if (session) {
+      suspendSessionGlobals();
+    } else {
+      SSR.destroy();
     }
   }
 }
@@ -84,14 +217,13 @@ async function loadSsrImports(imports) {
 /**
  * Render HTML with Web Component SSR using Symbiote.js SSR engine.
  * Injects data tokens first, then processes custom elements via SSR.processHtml().
+ * Calls with the same imports reuse one SSR session until an imported file changes.
+ * Call closeSsrSession() before using SSR.init()/SSR.destroy() directly in the same process.
  *
  * @param {String} html HTML with Custom Elements to render
  * @param {WcSsrOptions} [options]
  * @returns {Promise<String>} Rendered HTML string
  */
-/** @type {Promise<void>} */
-let _ssrLock = Promise.resolve();
-
 export async function wcSsr(html, options = {}) {
   let {
     data = {},
@@ -111,29 +243,28 @@ export async function wcSsr(html, options = {}) {
     return html;
   }
 
-  // Serialize SSR calls — SSR.init/processHtml/destroy use shared global state
-  /** @type {() => void} */
-  let unlock = () => {};
-  let prev = _ssrLock;
-  _ssrLock = new Promise((resolve) => { unlock = resolve; });
-  await prev;
-
-  try {
-    if (imports.length) {
-      await SSR.init();
-      await loadSsrImports(imports);
-      html = await SSR.processHtml(html, ssrOptions);
-      SSR.destroy();
-    } else {
-      html = await SSR.processHtml(html, ssrOptions);
+  return withSsrLock(async () => {
+    try {
+      if (imports.length) {
+        return await renderInSession(html, imports, ssrOptions);
+      }
+      closeSession();
+      return await SSR.processHtml(html, ssrOptions);
+    } catch (e) {
+      Log.warn('[WC SSR] SSR processing failed:', e.message);
+      return html;
     }
-  } catch (e) {
-    Log.warn('[WC SSR] SSR processing failed:', e.message);
-  } finally {
-    unlock();
-  }
+  });
+}
 
-  return html;
+/**
+ * Releases the reused SSR session and its DOM.
+ * @returns {Promise<void>}
+ */
+export function closeSsrSession() {
+  return withSsrLock(async () => {
+    closeSession();
+  });
 }
 
 export { SSR };

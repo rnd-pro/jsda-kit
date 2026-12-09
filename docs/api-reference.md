@@ -35,6 +35,7 @@ Consolidated index of all public APIs. Types are resolved from JSDoc in source f
 | `getProjectStructure` | `(dir) → Object` | Directory structure analysis |
 | `getImportMap` | `() → string` | Import map HTML generation |
 | `wcSsr` | `(html, options?) → Promise<string>` | Web component SSR |
+| `closeSsrSession` | `() → Promise<void>` | Release the SSR session reused by `wcSsr` |
 | `SSR` | `Class` | Symbiote.js SSR class (re-export) |
 | `Log` | `Class` | Logging utility |
 
