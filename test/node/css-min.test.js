@@ -19,4 +19,18 @@ describe('cssMin', () => {
     let result = cssMin('');
     assert.equal(result, '');
   });
+
+  it('should keep a standard property next to its vendor-prefixed form', () => {
+    assert.equal(
+      cssMin('a { backdrop-filter: blur(1px); -webkit-backdrop-filter: blur(1px); }'),
+      'a{backdrop-filter:blur(1px);-webkit-backdrop-filter:blur(1px)}',
+    );
+  });
+
+  it('should keep fallback values', () => {
+    assert.equal(
+      cssMin('a { color: red; color: color(display-p3 1 0 0); }'),
+      'a{color:red;color:color(display-p3 1 0 0)}',
+    );
+  });
 });

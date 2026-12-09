@@ -1,9 +1,17 @@
-import { Buffer } from "node:buffer";
-import minifyHtml from "@minify-html/node";
+import esbuild from 'esbuild';
 
-/** @param {String} css */
+/**
+ * Minifies CSS with esbuild, which keeps every declaration: a vendor-prefixed property next to its standard form and
+ * fallback values before a newer syntax both stay. CSS that esbuild cannot parse is returned as is.
+ * @param {String} css
+ */
 export function cssMin(css) {
-  return minifyHtml.minify(Buffer.from(`<style>${css}</style>`), {
-    minify_css: true,
-  }).toString().replace(/<style>/, '').replace(/<\/style>/, '');
+  try {
+    return esbuild.transformSync(css, {
+      loader: 'css',
+      minify: true,
+    }).code.trimEnd();
+  } catch {
+    return css;
+  }
 }
