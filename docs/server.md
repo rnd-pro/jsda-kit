@@ -33,6 +33,19 @@ Request → Route Lookup → Import Module → applyData() → wcSsr() → htmlM
 3. **SSR** — custom elements are rendered via Symbiote.js SSR
 4. **Minification** — HTML is minified before response
 
+## Function Exports
+
+A route or JSDA module can default-export a string, or a function (sync or async) that returns a string. Functions are called on every request that is not served from the response cache:
+
+```js
+// src/dynamic/status.json.js
+export default async () => JSON.stringify({
+  time: new Date().toISOString(),
+});
+```
+
+With `dynamic.cache.inMemory: false`, a module is re-imported only after its file changes. Top-level code runs once per file version, so put per-request logic inside the exported function. Edits to imported dependencies still need a server restart.
+
 ## Static File Serving
 
 Files in `baseDir` (default: `./src/`) are served directly with proper MIME types.
@@ -86,4 +99,4 @@ export default {
 };
 ```
 
-Cache is keyed by URL (including query parameters).
+Cache is keyed by URL (including query parameters). Only successful responses are cached, so errors and missing files are retried on the next request.

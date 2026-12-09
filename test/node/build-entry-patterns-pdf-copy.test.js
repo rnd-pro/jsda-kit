@@ -122,6 +122,44 @@ describe('SSG entry patterns, PDFs, and static copy', () => {
     assert.equal(readFixture(path.join(distDir, 'assets.v1/logo.txt')), 'logo');
   });
 
+  it('builds entries with async function default exports', async () => {
+    let srcDir = path.join(tmpRoot, 'src/static');
+    let distDir = path.join(tmpRoot, 'dist');
+    writeFixture(path.join(srcDir, 'index.html.js'), `export default async () => '<main>Async</main>';\n`);
+
+    CFG.static.sourceDir = relPath(srcDir);
+    CFG.static.outputDir = relPath(distDir);
+    CFG.static.entryPatterns = ['index.html.js'];
+
+    await build();
+
+    assert.equal(readFixture(path.join(distDir, 'index.html')), '<main>Async</main>');
+  });
+
+  it('writes output, copied files, and sitemap to an absolute output directory', async () => {
+    let srcDir = path.join(tmpRoot, 'src/static');
+    let distDir = path.join(tmpRoot, 'dist');
+    writeFixture(path.join(srcDir, 'index.html.js'), `export default '<main>Index</main>';\n`);
+    writeFixture(path.join(srcDir, 'copy-assets/logo.txt'), 'logo');
+
+    CFG.static.sourceDir = relPath(srcDir);
+    CFG.static.outputDir = distDir;
+    CFG.static.entryPatterns = ['index.html.js'];
+    CFG.sitemap = {
+      enabled: true,
+      baseUrl: 'https://example.com',
+      exclude: [],
+      filename: 'sitemap.xml',
+    };
+
+    await build();
+
+    assert.equal(readFixture(path.join(distDir, 'index.html')), '<main>Index</main>');
+    assert.equal(readFixture(path.join(distDir, 'assets/logo.txt')), 'logo');
+    assert.match(readFixture(path.join(distDir, 'sitemap.xml')), /<loc>https:\/\/example\.com\/<\/loc>/);
+    assert.equal(fs.existsSync(path.join(process.cwd(), distDir)), false);
+  });
+
   it('copies zero-config copy-* folders without processing JSDA files inside them', async () => {
     let srcDir = path.join(tmpRoot, 'src/static');
     let distDir = path.join(tmpRoot, 'dist');

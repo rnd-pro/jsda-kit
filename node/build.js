@@ -10,6 +10,7 @@ import { Log } from '../node/Log.js';
 import { htmlMin } from './htmlMin.js';
 import { cssMin } from './cssMin.js';
 import { wcSsr } from './wcSsr.js';
+import { getJsdaOutput } from './getJsdaOutput.js';
 import { getExternalDeps } from '../server/getExternalDeps.js';
 import { generateSitemap } from './sitemap.js';
 
@@ -18,13 +19,13 @@ let pdfBrowserPromise = null;
 let importOptional = Function('specifier', 'return import(specifier)');
 
 /**
- * @param {String} path
+ * @param {String} filePath
  */
-function fmtPath(path) {
-  if (path && !path.startsWith('.')) {
-    path = './' + path;
+function fmtPath(filePath) {
+  if (filePath && !filePath.startsWith('.') && !path.isAbsolute(filePath)) {
+    filePath = './' + filePath;
   }
-  return path;
+  return filePath;
 }
 
 /**
@@ -311,12 +312,8 @@ async function impWa(filePath) {
     let mdlUrl = pathToFileURL(path.resolve(processRoot, filePath)).href;
     try {
       let mdl = await import(mdlUrl);
-      let str = mdl.default;
-      if (str?.constructor === Function) {
-        str = await str();
-      }
       result = {
-        content: str,
+        content: await getJsdaOutput(mdl),
         ssrImports: mdl.ssrImports || [],
         pdfOptions: mdl.pdfOptions || {},
       };

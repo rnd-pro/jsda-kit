@@ -53,6 +53,17 @@ describe('CFG defaults', () => {
     assert.equal(cfg.log, true);
   });
 
+  it('should read the server port from JSDA_PORT', async () => {
+    process.env.JSDA_PORT = '4321';
+    let freshCfgUrl = '../../cfg/CFG.js?jsda-port';
+    try {
+      let { default: cfg } = await import(freshCfgUrl);
+      assert.equal(cfg.dynamic.port, 4321);
+    } finally {
+      delete process.env.JSDA_PORT;
+    }
+  });
+
   it('should have all expected top-level keys', async () => {
     let { default: cfg } = await import('../../cfg/CFG.js');
     let keys = Object.keys(cfg);

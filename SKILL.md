@@ -12,7 +12,7 @@ Read the relevant canonical guides below for complete examples and options. When
 ## Asset modules and static builds
 
 - Use Node.js 20 or later and ESM (`"type": "module"` in `package.json`).
-- Asset modules default-export a string, or, for SSG, a function returning a string. Compose HTML, CSS, SVG, Markdown, feeds, and other text with ordinary JavaScript imports and template literals.
+- Asset modules default-export a string, or a sync or async function returning a string. The dynamic server calls functions per request; with `dynamic.cache.inMemory: false` it re-imports a module only after its file changes, so keep per-request logic inside the function. Compose HTML, CSS, SVG, Markdown, feeds, and other text with ordinary JavaScript imports and template literals.
 - By default, SSG scans `src/static/` for `index.js` and `index.*.js`, then writes to `dist/`. An `index.js` entry is bundled as JavaScript; other asset entries lose their final `.js` extension.
 
 ```text
@@ -98,6 +98,7 @@ Response caching is enabled by default and keyed by the request URL, including i
 - Use `static.copy` for explicit raw-file copies, or `copy-*` folders under `static.sourceDir` for colocated assets; the folder prefix is stripped in output paths. Files inside these folders are copied without JSDA processing.
 - Use `static.exclude` or `exclude-*` folders to skip source content. Explicit `static.copy` rules are not filtered by `static.exclude`.
 - PDF entries default-export HTML from `.pdf.js` files and must match `static.entryPatterns`. Install the optional `puppeteer` dependency and use `jsda build-pdf` or `jsda ssg-pdf`; ordinary builds skip PDFs. Configure defaults under `static.pdf` and per-entry overrides with `pdfOptions`.
+- `jsda ssg` rebuilds on changes in `static.sourceDir`, `project.cfg.js`, `ssr.imports` folders, and `static.copy` sources. Add other folders that entries import from to `static.watch`.
 - Enable generated sitemaps with `sitemap.enabled` and a `sitemap.baseUrl`. Use the SSG guide for exclusions and URL normalization.
 - Configure CDN package mappings under `importmap`; `getImportMap()` from `jsda-kit/node` returns markup to include in a page.
 - Use `jsda-kit/node` for build and SSR APIs, `jsda-kit/browser` for browser utilities, and `jsda-kit/cfg` for resolved configuration. Check the installed entry modules for individual helper exports.

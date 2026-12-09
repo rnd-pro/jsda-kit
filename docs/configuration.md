@@ -22,6 +22,7 @@ export default {
     entryPatterns: ['index.js', 'index.*.js'],
     exclude: [],
     copy: [],
+    watch: [],
     pdf: {
       waitUntil: 'load',
       outputDir: '',
@@ -101,6 +102,7 @@ export default {
 | `entryPatterns` | `string[]` | `['index.js', 'index.*.js']` | Glob-style JSDA entry patterns |
 | `exclude` | `string[]` | `[]` | Glob-style source paths to skip during static processing |
 | `copy` | `{ from: string, to: string }[]` | `[]` | Static file/folder copy rules; `to` is relative to `outputDir` |
+| `watch` | `string[]` | `[]` | Extra files or folders whose changes trigger an [SSG watcher](./ssg.md#ssg-watcher) rebuild |
 | `pdf.waitUntil` | `string \| string[]` | `'load'` | Puppeteer `page.setContent()` wait condition for PDF rendering |
 | `pdf.outputDir` | `string` | `''` | Optional alternate destination for generated PDFs |
 | `pdf.launchOptions` | `object` | `{}` | Options passed to `puppeteer.launch()` |

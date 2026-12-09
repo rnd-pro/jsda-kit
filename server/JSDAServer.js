@@ -9,11 +9,38 @@ import pth from '../node/pth.js';
 import { Log } from '../node/Log.js';
 import { applyData } from '../iso/applyData.js';
 import { wcSsr } from '../node/wcSsr.js';
+import { getJsdaOutput } from '../node/getJsdaOutput.js';
 
-/** @type {Object<string, {type: string, content: string, code: number}>} */
+/** @type {Object<string, {type: string, content: string | Buffer}>} */
 const cache = Object.create(null);
 
 const encPart = '; charset=utf-8';
+
+/**
+ * @param {String} url
+ * @returns {Boolean}
+ */
+function isCacheable(url) {
+  return CFG.dynamic.cache.inMemory && !CFG.dynamic.cache.exclude.includes(url);
+}
+
+/**
+ * Without the in-memory cache, a module is re-imported only after its file changes,
+ * because Node keeps every imported module instance for the life of the process.
+ * @param {String} filePath
+ * @returns {String}
+ */
+function getImportQuery(filePath) {
+  return CFG.dynamic.cache.inMemory ? '' : '?' + fs.statSync(filePath).mtimeMs;
+}
+
+/**
+ * @param {String} mimeType
+ * @returns {Boolean}
+ */
+function isTextMime(mimeType) {
+  return mimeType.startsWith('text/') || mimeType === 'application/json' || mimeType === 'image/svg+xml';
+}
 
 /**
  * @param {String} url
@@ -58,9 +85,9 @@ function getExt(url) {
  * @returns {Promise<String>} - HTML string
  */
 async function processHtmlPipeline(jsdaMdl, routeKey, reqUrl, reqHeaders) {
-  let html = jsdaMdl.default;
+  let html = await getJsdaOutput(jsdaMdl);
   if (typeof html !== 'string') {
-    throw new Error('JSDA HTML module must export a string as default. Type: ' + typeof html + ', Keys: ' + Object.keys(jsdaMdl).join(', '));
+    throw new Error('JSDA HTML module must export a string or a function returning a string as default. Type: ' + typeof html + ', Keys: ' + Object.keys(jsdaMdl).join(', '));
   }
   let ssrImports = jsdaMdl.ssrImports ? jsdaMdl.ssrImports.map(imp => {
     return imp.startsWith('/') ? pth(CFG.dynamic.baseDir + imp.slice(1)) : imp;
@@ -90,15 +117,17 @@ export function createServer(options = {}) {
   const JSDAServer = http.createServer(async (req, res) => {
 
     /**
-     * 
-     * @param {String} type 
-     * @param {String} content 
-     * @param {Number} [code] 
+     *
+     * @param {String} type
+     * @param {String | Buffer} content
+     * @param {Number} [code]
      */
     let respond = (type, content, code = 200) => {
-      cache[req.url] = { type, content, code };
+      if (code === 200 && isCacheable(req.url)) {
+        cache[req.url] = { type, content };
+      }
       res.statusCode = code;
-      res.setHeader('Content-Type', type + encPart);
+      res.setHeader('Content-Type', isTextMime(type) ? type + encPart : type);
       res.end(content);
       Log[code === 200 ? 'info' : 'err'](req.method, req.url, code);
     };
@@ -108,8 +137,8 @@ export function createServer(options = {}) {
       filePath = CFG.dynamic.baseDir + (filePath.startsWith('/') ? filePath.slice(1) : filePath);
     }
 
-    if (CFG.dynamic.cache.inMemory && !CFG.dynamic.cache.exclude.includes(req.url) && cache[req.url]) {
-      respond(cache[req.url].type, cache[req.url].content, cache[req.url].code);
+    if (isCacheable(req.url) && cache[req.url]) {
+      respond(cache[req.url].type, cache[req.url].content);
       return;
     }
 
@@ -127,8 +156,6 @@ export function createServer(options = {}) {
       return;
     }
 
-    let params = CFG.dynamic.cache.inMemory ? '' : '?' + Date.now();
-    
     let fileName = req.url
       .split('/')
       .pop()
@@ -157,7 +184,7 @@ export function createServer(options = {}) {
       // Handle any JSDA:
       try {
         let fileExt = getExt(req.url);
-        let jsdaMdl = await import(pth(filePath) + params);
+        let jsdaMdl = await import(pth(filePath) + getImportQuery(filePath));
         
         let mimeType = MIME_TYPES[fileExt];
         if (mimeType === 'text/html') {
@@ -165,28 +192,33 @@ export function createServer(options = {}) {
           let html = await processHtmlPipeline(jsdaMdl, routeKey, req.url, req.headers);
           respond(mimeType, html);
         } else {
-          let fileTxt = jsdaMdl.default;
+          let fileTxt = await getJsdaOutput(jsdaMdl);
           if (typeof fileTxt === 'string') {
             if (mimeType === 'text/css' && isMinifyEnabled(CFG, 'css', [req.url, filePath])) {
               fileTxt = cssMin(fileTxt);
             }
             respond(mimeType, fileTxt);
           } else {
-            Log.err('JSDA IMPORT ERROR: ', req.url + ' > ' + filePath + params);
+            Log.err('JSDA IMPORT ERROR: ', req.url + ' > ' + filePath);
             respond('text/plain', 'JSDA IMPORT ERROR', 500);
           }
         }
       } catch (err) {
-        Log.err('JSDA File error:', err, filePath + params);
+        Log.err('JSDA File error:', err, filePath);
         respond('text/plain', 'JSDA FILE ERROR', 500);
       }
       return;
     } else if (Object.keys(MIME_TYPES).find(type => req.url.includes('.' + type))) { 
       // Handle other static files:
       if (fs.existsSync(filePath)) {
-        let fileTxt = fs.readFileSync(filePath).toString();
         let fileExt = getExt(req.url);
-        let mimeType = MIME_TYPES[fileExt];
+        let mimeType = MIME_TYPES[fileExt] || 'application/octet-stream';
+        let fileContent = fs.readFileSync(filePath);
+        if (!isTextMime(mimeType)) {
+          respond(mimeType, fileContent);
+          return;
+        }
+        let fileTxt = fileContent.toString();
         if (mimeType === 'text/html' && isMinifyEnabled(CFG, 'html', [req.url, filePath])) {
           fileTxt = htmlMin(fileTxt);
         }
@@ -207,7 +239,7 @@ export function createServer(options = {}) {
     if (serverRoutes[reqPath]) {
       try {
         let routeKey = (await CFG.dynamic.getRouteFn(req.url, req.headers)) || reqPath;
-        let routeMdl = await import(pth(serverRoutes[routeKey]) + params);
+        let routeMdl = await import(pth(serverRoutes[routeKey]) + getImportQuery(serverRoutes[routeKey]));
         let html = await processHtmlPipeline(routeMdl, routeKey, req.url, req.headers);
         respond('text/html', html);
       } catch (err) {

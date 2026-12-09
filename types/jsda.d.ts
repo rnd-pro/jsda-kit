@@ -25,6 +25,8 @@ declare type JSDA_CFG = {
       from: string;
       to: string;
     }>;
+    /** Extra files or folders whose changes trigger an SSG watcher rebuild. */
+    watch: string[];
     /** PDF generation settings used by `jsda build-pdf` and `jsda ssg-pdf`. */
     pdf: Partial<{
       /** Puppeteer page.setContent waitUntil option. */

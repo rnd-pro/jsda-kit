@@ -96,7 +96,7 @@ export default /*html*/ `
 
 ## Dynamic Content with Functions
 
-Default exports can be functions for dynamic generation:
+Default exports can be functions, sync or async, for dynamic generation:
 
 ```js
 // src/static/sitemap.xml.js
@@ -129,6 +129,21 @@ npx jsda ssg-pdf
 ```
 
 `ssg` skips PDFs for fast development builds. `ssg-pdf` watches and rebuilds regular output plus PDF files.
+
+Each change starts a full rebuild after a short debounce. The watcher tracks `static.sourceDir`, `project.cfg.js`, the folders of `ssr.imports` files, and `static.copy` sources. Add other folders that pages import from, such as shared layouts or styles, to `static.watch`:
+
+```js
+export default {
+  static: {
+    watch: [
+      './src/lib',
+      './src/common-styles',
+    ],
+  },
+};
+```
+
+Changes inside the output directories are ignored. Restart the watcher after changing watch-related settings.
 
 ## PDF Generation
 

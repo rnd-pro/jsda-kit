@@ -45,6 +45,7 @@ const defaults = {
     entryPatterns: ['index.js', 'index.*.js'],
     exclude: [],
     copy: [],
+    watch: [],
     pdf: {
       waitUntil: 'load',
       outputDir: '',
@@ -124,6 +125,10 @@ try {
 
 if (process.env.JSDA_OUTPUT) {
   cfg.static.outputDir = process.env.JSDA_OUTPUT;
+}
+
+if (process.env.JSDA_PORT) {
+  cfg.dynamic.port = Number(process.env.JSDA_PORT);
 }
 
 /**
