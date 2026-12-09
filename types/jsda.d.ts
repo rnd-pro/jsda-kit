@@ -27,6 +27,8 @@ declare type JSDA_CFG = {
     }>;
     /** Extra files or folders whose changes trigger an SSG watcher rebuild. */
     watch: string[];
+    /** Worker threads for regular entries. 0 or 1 builds in the main thread. */
+    workers: number;
     /** PDF generation settings used by `jsda build-pdf` and `jsda ssg-pdf`. */
     pdf: Partial<{
       /** Puppeteer page.setContent waitUntil option. */

@@ -119,6 +119,25 @@ npx jsda build-pdf
 
 `build` skips `.pdf.js` entries. Use `build-pdf` to generate regular static output and PDFs.
 
+## Parallel Builds
+
+Large sites can spread regular entries across worker threads:
+
+```js
+import os from 'os';
+
+export default {
+  static: {
+    workers: Math.min(8, os.availableParallelism()),
+  },
+};
+```
+
+Each worker has its own module graph and SSR session, so parallel builds pay off for large sites and cost memory per worker. As a rough guide, a 1,200-page site built about 2x faster with 8 workers and a 4,000-page site about 3x faster, while a site with about 100 pages gained little. Sitemap generation, static copies, and PDF entries run in the main thread.
+
+- Module state is per worker. Values computed when a module loads, such as a build timestamp used for cache busting, can differ between pages built in different workers. Derive them from something stable, such as an environment variable set before the build or a content hash.
+- Workers receive the current configuration, including programmatic changes, except `dynamic`, which they load from `project.cfg.js`. Other settings must not contain functions.
+
 ## SSG Watcher
 
 For development, the watcher rebuilds on file changes and starts a local static file server (`npx serve`) on the output directory after the first successful build:

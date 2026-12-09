@@ -46,6 +46,7 @@ const defaults = {
     exclude: [],
     copy: [],
     watch: [],
+    workers: 0,
     pdf: {
       waitUntil: 'load',
       outputDir: '',

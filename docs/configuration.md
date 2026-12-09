@@ -103,6 +103,7 @@ export default {
 | `exclude` | `string[]` | `[]` | Glob-style source paths to skip during static processing |
 | `copy` | `{ from: string, to: string }[]` | `[]` | Static file/folder copy rules; `to` is relative to `outputDir` |
 | `watch` | `string[]` | `[]` | Extra files or folders whose changes trigger an [SSG watcher](./ssg.md#ssg-watcher) rebuild |
+| `workers` | `number` | `0` | Worker threads for [parallel builds](./ssg.md#parallel-builds); `0` or `1` builds in the main thread |
 | `pdf.waitUntil` | `string \| string[]` | `'load'` | Puppeteer `page.setContent()` wait condition for PDF rendering |
 | `pdf.outputDir` | `string` | `''` | Optional alternate destination for generated PDFs |
 | `pdf.launchOptions` | `object` | `{}` | Options passed to `puppeteer.launch()` |
