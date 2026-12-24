@@ -1,0 +1,35 @@
+{
+  "name": "jsda",
+  "version": "1.0.0",
+  "description": "The jsda command of JSDA-Kit",
+  "keywords": [
+    "JSDA",
+    "JSDA-Kit",
+    "SSG",
+    "SSR"
+  ],
+  "homepage": "https://github.com/rnd-pro/jsda-kit#readme",
+  "bugs": {
+    "url": "https://github.com/rnd-pro/jsda-kit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/rnd-pro/jsda-kit.git",
+    "directory": "packages/jsda"
+  },
+  "license": "MIT",
+  "author": "team@rnd-pro.com",
+  "type": "module",
+  "bin": {
+    "jsda": "index.js"
+  },
+  "files": [
+    "index.js"
+  ],
+  "engines": {
+    "node": ">=22.15.0"
+  },
+  "dependencies": {
+    "jsda-kit": "^1.8.0"
+  }
+}
