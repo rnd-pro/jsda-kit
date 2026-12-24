@@ -8,6 +8,7 @@ JSDA-Kit uses a `project.cfg.js` file at the project root. All properties are op
 export default {
   dynamic: {
     port: 3000,
+    host: '127.0.0.1',
     routes: './src/dynamic/routes.js',
     cache: {
       inMemory: true,
@@ -86,6 +87,7 @@ export default {
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `port` | `number` | `3000` | Dev server port |
+| `host` | `string` | `'127.0.0.1'` | Network address to listen on; see [Network Access](./server.md#network-access) |
 | `routes` | `string` | `'./src/dynamic/routes.js'` | Path to routes mapping module |
 | `cache.inMemory` | `boolean` | `true` | Enable in-memory response caching |
 | `cache.exclude` | `string[]` | `[]` | Paths to exclude from caching |

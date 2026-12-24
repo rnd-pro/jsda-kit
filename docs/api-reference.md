@@ -43,7 +43,7 @@ Consolidated index of all public APIs. Types are resolved from JSDoc in source f
 
 | Export | Type | Description |
 |--------|------|-------------|
-| `createServer` | `() → http.Server` | Create and start JSDA dev server |
+| `createServer` | `(options?: { port?, host?, cache? }) → http.Server` | Create and start JSDA dev server |
 | `jsBuild` | `(entry) → Promise<string>` | Bundle JS with esbuild + template minification |
 | `cssBuild` | `(entry) → string` | Bundle CSS with esbuild |
 

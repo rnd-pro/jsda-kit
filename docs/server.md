@@ -9,6 +9,18 @@ npx jsda serve
 npx jsda serve --port=8080
 ```
 
+## Network Access
+
+The server accepts connections only from the same machine by default. To open it from other devices or from outside a container, set the host:
+
+```js
+export default {
+  dynamic: {
+    host: '0.0.0.0',
+  },
+};
+```
+
 ## Routes
 
 Routes are defined in a mapping module (default: `./src/dynamic/routes.js`):
@@ -48,7 +60,9 @@ With `dynamic.cache.inMemory: false`, a module is re-imported only after its fil
 
 ## Static File Serving
 
-Files in `baseDir` (default: `./src/`) are served directly with proper MIME types.
+Files in `baseDir` (default: `./src/`) are served directly with proper MIME types. Requests for paths outside `baseDir`, dotfiles (except the `.well-known` folder), and folders return 404. Everything else in `baseDir` is public, so keep secrets outside it.
+
+`GET` and `HEAD` are supported. Other methods return 405.
 
 JavaScript files named `index.js` are bundled by esbuild on-the-fly with tagged template minification.
 

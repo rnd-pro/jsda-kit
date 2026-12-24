@@ -1,8 +1,12 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs';
+import http from 'http';
+import net from 'net';
 import path from 'path';
 import { once } from 'events';
+import { spawn } from 'child_process';
+import { fileURLToPath } from 'url';
 import CFG from '../../cfg/CFG.js';
 import { createServer } from '../../server/JSDAServer.js';
 
@@ -12,6 +16,9 @@ let originalCfg;
 /** @type {import('http').Server} */
 let server;
 let baseUrl;
+
+const REQUEST_TIMEOUT_MS = 2000;
+const SERVER_ENTRY = fileURLToPath(new URL('../../server/index.js', import.meta.url));
 
 /**
  * @param {String} filePath
@@ -30,8 +37,38 @@ function relPath(filePath) {
   return './' + path.relative(process.cwd(), filePath).split(path.sep).join('/');
 }
 
-async function startServer() {
-  server = createServer({ port: 0 });
+/**
+ * Sends the path as is. `fetch` resolves `..` segments before the request.
+ * @param {String} rawPath
+ * @returns {Promise<{ status: Number, body: String }>}
+ */
+async function requestRawPath(rawPath) {
+  let { port } = new URL(baseUrl);
+  let req = http.get({
+    host: '127.0.0.1',
+    port,
+    path: rawPath,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  let [res] = await once(req, 'response');
+  let body = '';
+  for await (let chunk of res) {
+    body += chunk;
+  }
+  return {
+    status: res.statusCode,
+    body,
+  };
+}
+
+/**
+ * @param {Object} [options]
+ */
+async function startServer(options = {}) {
+  server = createServer({
+    port: 0,
+    ...options,
+  });
   await once(server, 'listening');
   let address = server.address();
   if (!address || typeof address === 'string') {
@@ -61,6 +98,7 @@ describe('JSDA server responses', () => {
 
   afterEach(async () => {
     if (server) {
+      server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
       server = null;
     }
@@ -151,5 +189,150 @@ describe('JSDA server responses', () => {
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('content-type'), 'image/png');
     assert.deepEqual(Buffer.from(await res.arrayBuffer()), bytes);
+  });
+
+  it('does not serve or run files outside baseDir', async () => {
+    writeFixture(path.join(tmpRoot, 'package.json'), '{"private":"outside"}');
+    writeFixture(path.join(tmpRoot, '.env'), 'SECRET=outside');
+    writeFixture(path.join(tmpRoot, 'src-other/data.json'), '{"private":"outside"}');
+    writeFixture(path.join(tmpRoot, 'page.html.js'), `export default 'outside';\n`);
+    writeFixture(path.join(tmpRoot, 'index.js'), `console.log('outside');\n`);
+    writeFixture(path.join(tmpRoot, 'index.css'), '.outside{color:red}');
+    writeFixture(path.join(srcDir, 'inside.json'), '{}');
+    await startServer();
+
+    for (let rawPath of [
+      '/../package.json',
+      '/../.env?x=.js',
+      '/%2e%2e/package.json',
+      '/..%2fpackage.json',
+      '/../src-other/data.json',
+      '/../page.html.js',
+      '/../index.js',
+      '/../index.css',
+      path.join(tmpRoot, 'package.json'),
+    ]) {
+      let { status, body } = await requestRawPath(rawPath);
+      assert.equal(status, 404, rawPath);
+      assert.ok(!body.includes('outside'), rawPath);
+    }
+    assert.equal((await requestRawPath('/inside.json')).status, 200);
+  });
+
+  it('does not serve dotfiles except .well-known', async () => {
+    writeFixture(path.join(srcDir, '.env.json'), '{"secret":true}');
+    writeFixture(path.join(srcDir, '.private/data.json'), '{"secret":true}');
+    writeFixture(path.join(srcDir, '.well-known/data.json'), '{}');
+    await startServer();
+
+    assert.equal((await requestRawPath('/.env.json')).status, 404);
+    assert.equal((await requestRawPath('/.private/data.json')).status, 404);
+    assert.equal((await requestRawPath('/.well-known/data.json')).status, 200);
+  });
+
+  it('keeps running after requests for folders, missing routes, and malformed paths', async () => {
+    writeFixture(path.join(srcDir, 'components/item.js'), 'export default 1;\n');
+    writeFixture(path.join(srcDir, 'lib.js/item.js'), 'export default 1;\n');
+    writeFixture(path.join(srcDir, 'ok.json'), '{}');
+    CFG.dynamic.routes = relPath(path.join(srcDir, 'missing-routes.js'));
+    await startServer();
+
+    assert.equal((await requestRawPath('/components?x=.js')).status, 404);
+    assert.equal((await requestRawPath('/lib.js')).status, 404);
+    assert.equal((await requestRawPath('/')).status, 404);
+    assert.equal((await requestRawPath('/%E0%A4%A.json')).status, 400);
+    assert.equal((await requestRawPath('/ok.json')).status, 200);
+  });
+
+  it('answers with an error when the routes file is broken', async () => {
+    writeFixture(path.join(srcDir, 'routes.js'), `throw new Error('Broken routes');\n`);
+    CFG.dynamic.routes = relPath(path.join(srcDir, 'routes.js'));
+    await startServer();
+
+    assert.equal((await requestRawPath('/')).status, 500);
+    assert.equal((await requestRawPath('/')).status, 500);
+  });
+
+  it('serves files with spaces and non-Latin names', async () => {
+    writeFixture(path.join(srcDir, 'my icon.svg'), '<svg/>');
+    writeFixture(path.join(srcDir, 'страница #1.html.js'), `export default 'page';\n`);
+    await startServer();
+
+    assert.equal(await (await fetch(`${baseUrl}/my%20icon.svg`)).text(), '<svg/>');
+    assert.equal(await (await fetch(`${baseUrl}/${encodeURIComponent('страница #1.html.js')}`)).text(), 'page');
+  });
+
+  it('supports HEAD and rejects other methods, also for cached URLs', async () => {
+    writeFixture(path.join(srcDir, 'data.json'), '{"a":1}');
+    await startServer();
+
+    let head = await fetch(`${baseUrl}/data.json`, {
+      method: 'HEAD',
+    });
+    assert.equal(head.status, 200);
+    assert.match(head.headers.get('content-type'), /^application\/json/);
+    assert.equal(await head.text(), '');
+    assert.equal(await (await fetch(`${baseUrl}/data.json`)).text(), '{"a":1}');
+
+    let post = await fetch(`${baseUrl}/data.json`, {
+      method: 'POST',
+    });
+    assert.equal(post.status, 405);
+    assert.equal(post.headers.get('allow'), 'GET, HEAD, OPTIONS');
+  });
+
+  it('turns the cache off through createServer options', async () => {
+    await startServer({
+      cache: false,
+    });
+
+    assert.equal(CFG.dynamic.cache.inMemory, false);
+  });
+
+  it('listens on the loopback address unless a host is set', async () => {
+    await startServer();
+    assert.equal(/** @type {net.AddressInfo} */ (server.address()).address, '127.0.0.1');
+    await new Promise((resolve) => server.close(resolve));
+
+    await startServer({
+      host: '0.0.0.0',
+    });
+    assert.equal(/** @type {net.AddressInfo} */ (server.address()).address, '0.0.0.0');
+  });
+
+  it('accepts listen options as the port and an absolute baseDir', async () => {
+    writeFixture(path.join(srcDir, 'data.json'), '{}');
+    CFG.dynamic.baseDir = srcDir + '/';
+    await startServer({
+      port: {
+        host: '127.0.0.1',
+        port: 0,
+      },
+    });
+
+    assert.equal((await requestRawPath('/data.json')).status, 200);
+    assert.equal((await requestRawPath('/../package.json')).status, 404);
+  });
+
+  it('reports a busy port in one message', async () => {
+    let blocker = net.createServer().listen(0, '127.0.0.1');
+    await once(blocker, 'listening');
+    let { port } = /** @type {net.AddressInfo} */ (blocker.address());
+    writeFixture(path.join(tmpRoot, 'project.cfg.js'), `export default { dynamic: { port: ${port} } };\n`);
+
+    let child = spawn(process.execPath, [SERVER_ENTRY], {
+      cwd: tmpRoot,
+      timeout: 5000,
+    });
+    let stderr = '';
+    child.stderr.on('data', (data) => {
+      stderr += data;
+    });
+    let [code] = await once(child, 'close');
+    blocker.close();
+
+    assert.equal(code, 1);
+    assert.match(stderr, new RegExp(`Port ${port} is already in use`));
+    assert.doesNotMatch(stderr, /\n\s+at /);
   });
 });

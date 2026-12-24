@@ -1,5 +1,6 @@
 import http from 'http';
 import fs from 'fs';
+import { pathToFileURL } from 'url';
 import CFG, { getSsrImports, getSsrNonce, isMinifyEnabled } from '../cfg/CFG.js';
 import MIME_TYPES from './MIME_TYPES.js';
 import { jsBuild, cssBuild } from './build-asset.js';
@@ -10,11 +11,19 @@ import { Log } from '../node/Log.js';
 import { applyData } from '../iso/applyData.js';
 import { wcSsr } from '../node/wcSsr.js';
 import { getJsdaOutput } from '../node/getJsdaOutput.js';
+import { resolveRequestPath } from './resolveRequestPath.js';
 
 /** @type {Object<string, {type: string, content: string | Buffer}>} */
 const cache = Object.create(null);
 
 const encPart = '; charset=utf-8';
+
+const LOCAL_ADDRESSES = [
+  '127.0.0.1',
+  '0.0.0.0',
+  '::1',
+  '::',
+];
 
 /**
  * @param {String} url
@@ -30,8 +39,44 @@ function isCacheable(url) {
  * @param {String} filePath
  * @returns {String}
  */
-function getImportQuery(filePath) {
-  return CFG.dynamic.cache.inMemory ? '' : '?' + fs.statSync(filePath).mtimeMs;
+function getModuleUrl(filePath) {
+  let query = CFG.dynamic.cache.inMemory ? '' : '?' + fs.statSync(filePath).mtimeMs;
+  return pathToFileURL(pth(filePath)).href + query;
+}
+
+/**
+ * @param {String} filePath
+ * @returns {Boolean}
+ */
+function isFile(filePath) {
+  try {
+    return fs.statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @returns {Promise<Object<string, string>>}
+ */
+async function getRoutes() {
+  if (!isFile(CFG.dynamic.routes)) {
+    Log.warn('Routes file not found:', CFG.dynamic.routes);
+    return {};
+  }
+  return (await import(pathToFileURL(pth(CFG.dynamic.routes)).href)).default;
+}
+
+/**
+ * @param {String} urlPath
+ * @returns {String | null} null when the path is not valid percent-encoding
+ */
+function decodePath(urlPath) {
+  try {
+    return decodeURIComponent(urlPath);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -102,65 +147,61 @@ async function processHtmlPipeline(jsdaMdl, routeKey, reqUrl, reqHeaders) {
 }
 
 /**
- * 
- * @param {Object} [options={}]
+ * @param {http.IncomingMessage} req
+ * @param {http.ServerResponse} res
  */
-export function createServer(options = {}) {
-  // Override CFG with options
-  if (options.cache) {
-    CFG.dynamic.cache.inMemory = options.cache;
+async function handleRequest(req, res) {
+
+  /**
+   *
+   * @param {String} type
+   * @param {String | Buffer} content
+   * @param {Number} [code]
+   */
+  let respond = (type, content, code = 200) => {
+    if (code === 200 && isCacheable(req.url)) {
+      cache[req.url] = { type, content };
+    }
+    res.statusCode = code;
+    res.setHeader('Content-Type', isTextMime(type) ? type + encPart : type);
+    res.end(content);
+    Log[code === 200 ? 'info' : 'err'](req.method, req.url, code);
+  };
+
+  if (req.method === 'OPTIONS') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.end();
+    return;
   }
-  if (options.port !== undefined) {
-    CFG.dynamic.port = options.port;
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.setHeader('Allow', 'GET, HEAD, OPTIONS');
+    respond('text/plain', 'Unsupported request method: ' + req.method, 405);
+    return;
   }
 
-  const JSDAServer = http.createServer(async (req, res) => {
+  if (isCacheable(req.url) && cache[req.url]) {
+    respond(cache[req.url].type, cache[req.url].content);
+    return;
+  }
 
-    /**
-     *
-     * @param {String} type
-     * @param {String | Buffer} content
-     * @param {Number} [code]
-     */
-    let respond = (type, content, code = 200) => {
-      if (code === 200 && isCacheable(req.url)) {
-        cache[req.url] = { type, content };
-      }
-      res.statusCode = code;
-      res.setHeader('Content-Type', isTextMime(type) ? type + encPart : type);
-      res.end(content);
-      Log[code === 200 ? 'info' : 'err'](req.method, req.url, code);
-    };
+  let urlPath = decodePath(req.url.split('?')[0]);
+  if (urlPath === null) {
+    respond('text/plain', 'Malformed URL', 400);
+    return;
+  }
 
-    let filePath = req.url.split('?')[0];
-    if (!filePath.includes(CFG.dynamic.baseDir)) {
-      filePath = CFG.dynamic.baseDir + (filePath.startsWith('/') ? filePath.slice(1) : filePath);
-    }
+  let fileName = getFileName(urlPath);
+  let isAssetRequest = Object.keys(MIME_TYPES).some((ext) => fileName.includes('.' + ext));
 
-    if (isCacheable(req.url) && cache[req.url]) {
-      respond(cache[req.url].type, cache[req.url].content);
+  if (isAssetRequest) {
+    let filePath = resolveRequestPath(urlPath, CFG.dynamic.baseDir);
+    if (!filePath || !isFile(filePath)) {
+      respond('text/plain', '404', 404);
       return;
     }
-
-    if (req.method === 'OPTIONS') {
-      res.setHeader('Access-Control-Allow-Origin', '*');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-      res.end();
-      return;
-    }
-
-    if (req.method !== 'GET') {
-      res.setHeader('Content-Type', 'text/plain' + encPart);
-      res.end('Unsupported request method: ' + req.method);
-      return;
-    }
-
-    let fileName = req.url
-      .split('/')
-      .pop()
-      .split('?')[0]
-      .toLowerCase();
 
     if (fileName === 'index.js') {
       // Handle JS bundles:
@@ -180,11 +221,11 @@ export function createServer(options = {}) {
         respond('text/plain', 'CSS ASSET BUILD ERROR', 500);
       }
       return;
-    } else if (isJsda(req.url)) {
+    } else if (isJsda(urlPath)) {
       // Handle any JSDA:
       try {
-        let fileExt = getExt(req.url);
-        let jsdaMdl = await import(pth(filePath) + getImportQuery(filePath));
+        let fileExt = getExt(urlPath);
+        let jsdaMdl = await import(getModuleUrl(filePath));
         
         let mimeType = MIME_TYPES[fileExt];
         if (mimeType === 'text/html') {
@@ -208,52 +249,88 @@ export function createServer(options = {}) {
         respond('text/plain', 'JSDA FILE ERROR', 500);
       }
       return;
-    } else if (Object.keys(MIME_TYPES).find(type => req.url.includes('.' + type))) { 
-      // Handle other static files:
-      if (fs.existsSync(filePath)) {
-        let fileExt = getExt(req.url);
-        let mimeType = MIME_TYPES[fileExt] || 'application/octet-stream';
-        let fileContent = fs.readFileSync(filePath);
-        if (!isTextMime(mimeType)) {
-          respond(mimeType, fileContent);
-          return;
-        }
-        let fileTxt = fileContent.toString();
-        if (mimeType === 'text/html' && isMinifyEnabled(CFG, 'html', [req.url, filePath])) {
-          fileTxt = htmlMin(fileTxt);
-        }
-        if (mimeType === 'text/css' && isMinifyEnabled(CFG, 'css', [req.url, filePath])) {
-          fileTxt = cssMin(fileTxt);
-        }
-        respond(mimeType, fileTxt);
-      } else {
-        respond('text/plain', '404', 404);
-      }
-      return;
     }
 
-    // Process pre-defined server routes:
-    let reqPath = req.url.split('?')[0];
-    reqPath.endsWith('/') || (reqPath += '/');
-    let serverRoutes = (await import(pth(CFG.dynamic.routes))).default;
-    if (serverRoutes[reqPath]) {
-      try {
-        let routeKey = (await CFG.dynamic.getRouteFn(req.url, req.headers)) || reqPath;
-        let routeMdl = await import(pth(serverRoutes[routeKey]) + getImportQuery(serverRoutes[routeKey]));
-        let html = await processHtmlPipeline(routeMdl, routeKey, req.url, req.headers);
-        respond('text/html', html);
-      } catch (err) {
-        Log.err('Route error:', err);
-        respond('text/plain', 'JSDA ROUTE ERROR', 500);
-        return;
+    // Handle other static files:
+    let mimeType = MIME_TYPES[getExt(urlPath)] || 'application/octet-stream';
+    let fileContent = fs.readFileSync(filePath);
+    if (!isTextMime(mimeType)) {
+      respond(mimeType, fileContent);
+      return;
+    }
+    let fileTxt = fileContent.toString();
+    if (mimeType === 'text/html' && isMinifyEnabled(CFG, 'html', [req.url, filePath])) {
+      fileTxt = htmlMin(fileTxt);
+    }
+    if (mimeType === 'text/css' && isMinifyEnabled(CFG, 'css', [req.url, filePath])) {
+      fileTxt = cssMin(fileTxt);
+    }
+    respond(mimeType, fileTxt);
+    return;
+  }
+
+  // Process pre-defined server routes:
+  let reqPath = req.url.split('?')[0];
+  reqPath.endsWith('/') || (reqPath += '/');
+  let serverRoutes = await getRoutes();
+  if (serverRoutes[reqPath]) {
+    try {
+      let routeKey = (await CFG.dynamic.getRouteFn(req.url, req.headers)) || reqPath;
+      let routeMdl = await import(getModuleUrl(serverRoutes[routeKey]));
+      let html = await processHtmlPipeline(routeMdl, routeKey, req.url, req.headers);
+      respond('text/html', html);
+    } catch (err) {
+      Log.err('Route error:', err);
+      respond('text/plain', 'JSDA ROUTE ERROR', 500);
+    }
+  } else {
+    respond('text/plain', '404', 404);
+  }
+}
+
+/**
+ * @param {Object} [options]
+ * @param {Number | import('net').ListenOptions} [options.port] Port, or full listen options that replace `host` too
+ * @param {String} [options.host]
+ * @param {Boolean} [options.cache]
+ */
+export function createServer(options = {}) {
+  // Override CFG with options
+  if (options.cache !== undefined) {
+    CFG.dynamic.cache.inMemory = options.cache;
+  }
+  if (options.port !== undefined) {
+    CFG.dynamic.port = /** @type {Number} */ (options.port);
+  }
+  if (options.host !== undefined) {
+    CFG.dynamic.host = options.host;
+  }
+
+  const JSDAServer = http.createServer(async (req, res) => {
+    try {
+      await handleRequest(req, res);
+    } catch (err) {
+      Log.err('Request error:', req.url, err);
+      if (!res.headersSent) {
+        res.writeHead(500, {
+          'Content-Type': 'text/plain' + encPart,
+        });
       }
-    } else {
-      respond('text/plain', '404', 404);
+      res.end('JSDA SERVER ERROR');
     }
   });
 
-  JSDAServer.listen(CFG.dynamic.port, () => {
-    Log.success('HTTP server started:', `http://localhost:${CFG.dynamic.port}`);
+  let listenOptions = typeof options.port === 'object'
+    ? options.port
+    : {
+      port: CFG.dynamic.port,
+      host: CFG.dynamic.host,
+    };
+
+  JSDAServer.listen(listenOptions, () => {
+    let { address, port } = /** @type {import('net').AddressInfo} */ (JSDAServer.address());
+    let hostName = LOCAL_ADDRESSES.includes(address) ? 'localhost' : address;
+    Log.success('HTTP server started:', `http://${hostName}:${port}`);
   });
 
   return JSDAServer;

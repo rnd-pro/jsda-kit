@@ -2,6 +2,8 @@ declare type JSDA_CFG = {
   
   dynamic?: Partial<{
     port: number;
+    /** Network address to listen on. Set '0.0.0.0' to accept connections from other devices or outside a container. */
+    host: string;
     routes: string;
     cache: Partial<{
       inMemory: boolean;

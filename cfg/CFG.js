@@ -28,6 +28,7 @@ function deepMerge(target, source) {
 const defaults = {
   dynamic: {
     port: 3000,
+    host: '127.0.0.1',
     routes: './src/dynamic/routes.js',
     cache: {
       inMemory: true,
