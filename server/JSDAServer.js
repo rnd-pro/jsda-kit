@@ -1,5 +1,6 @@
 import http from 'http';
 import fs from 'fs';
+import path from 'path';
 import { pathToFileURL } from 'url';
 import CFG, { configError, getSsrImports, getSsrNonce } from '../cfg/CFG.js';
 import MIME_TYPES from './MIME_TYPES.js';
@@ -22,11 +23,23 @@ const NOT_FOUND_ROUTE = '/404/';
 const cache = Object.create(null);
 
 /**
+ * One form for all spellings of a path that lead to the same page or file
+ * @param {String} url
+ * @returns {String}
+ */
+function normalizeCachePath(url) {
+  let urlPath = url.split('?')[0];
+  return path.posix.join('/', decodePath(urlPath) ?? urlPath, '/').toLowerCase();
+}
+
+/**
  * @param {String} url
  * @returns {Boolean}
  */
 function isCacheable(url) {
-  return CFG.dynamic.cache.inMemory && !CFG.dynamic.cache.exclude.includes(url);
+  if (!CFG.dynamic.cache.inMemory) return false;
+  let cachePath = normalizeCachePath(url);
+  return !CFG.dynamic.cache.exclude.some((excluded) => normalizeCachePath(excluded) === cachePath);
 }
 
 /**

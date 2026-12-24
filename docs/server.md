@@ -127,3 +127,5 @@ export default {
 ```
 
 Cache is keyed by URL (including query parameters). Only successful responses are cached, so errors and missing files are retried on the next request.
+
+Exclude every address whose content depends on the visitor, for example pages behind a login. `exclude` takes exact paths, not folders: `/api/` also covers `/api` and `/api/?page=2`, but not `/api/users/`.

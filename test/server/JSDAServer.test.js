@@ -370,6 +370,47 @@ describe('JSDA server responses', () => {
     }
   });
 
+  it('keeps excluded addresses out of the cache in every spelling', async () => {
+    writeFixture(path.join(srcDir, 'private.html.js'), `export default '{[user]}';\n`);
+    writeFixture(path.join(srcDir, 'routes.js'), `export default {
+      '/private/': '${relPath(srcDir)}/private.html.js',
+      '/public/': '${relPath(srcDir)}/private.html.js',
+    };\n`);
+    CFG.dynamic.routes = relPath(path.join(srcDir, 'routes.js'));
+    CFG.dynamic.cache.exclude = [
+      '/private/',
+      '/private.html.js',
+    ];
+    CFG.dynamic.getDataFn = async (route, url, headers) => ({
+      user: String(headers['x-user']),
+    });
+    await startServer();
+
+    let getUser = async (urlPath, user) => {
+      let response = await fetch(baseUrl + urlPath, {
+        headers: {
+          'x-user': user,
+        },
+      });
+      assert.equal(response.status, 200, urlPath);
+      return response.text();
+    };
+    for (let urlPath of [
+      '/private/',
+      '/private',
+      '/private/?a=1',
+      '/private?a=1',
+      '/private.html.js?a=1',
+      '/%70rivate.html.js',
+      '//private.html.js',
+    ]) {
+      assert.equal(await getUser(urlPath, 'first'), 'first', urlPath);
+      assert.equal(await getUser(urlPath, 'second'), 'second', urlPath);
+    }
+    assert.equal(await getUser('/public/?a=1', 'first'), 'first');
+    assert.equal(await getUser('/public/?a=1', 'second'), 'first');
+  });
+
   it('reports a busy port in one message, also when it is busy on another address', async () => {
     for (let blockerHost of [
       '127.0.0.1',

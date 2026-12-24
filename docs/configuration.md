@@ -90,7 +90,7 @@ export default {
 | `host` | `string` | `'127.0.0.1'` | Network address to listen on; see [Network Access](./server.md#network-access) |
 | `routes` | `string` | `'./src/dynamic/routes.js'` | Path to routes mapping module |
 | `cache.inMemory` | `boolean` | `true` | Enable in-memory response caching |
-| `cache.exclude` | `string[]` | `[]` | Paths to exclude from caching |
+| `cache.exclude` | `string[]` | `[]` | Exact paths to exclude from caching, with any query; see [Response Caching](./server.md#response-caching) |
 | `baseDir` | `string` | `'./src/'` | Base directory for static file serving |
 | `getRouteFn` | `Function` | `async () => ''` | Custom route resolution function |
 | `getDataFn` | `Function` | `async () => {}` | Custom data provider for route templates |
