@@ -23,6 +23,11 @@ describe('applyData', () => {
     assert.equal(result, 'yes and {[unknown]}');
   });
 
+  it('should insert dollar signs as they are', () => {
+    let text = 'Costs $$5, $& and $\'';
+    assert.equal(applyData('<p>{[text]}</p>', { text }), `<p>${text}</p>`);
+  });
+
   it('should support custom token delimiters', () => {
     let result = applyData('Hello, {{name}}!', { name: 'World' }, '{{', '}}');
     assert.equal(result, 'Hello, World!');

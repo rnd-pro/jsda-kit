@@ -3,6 +3,7 @@ import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'url';
 import { SSR } from '@symbiotejs/symbiote/node/SSR.js';
 import { extensions } from '@symbiotejs/symbiote/core/extensions.js';
+import { applyData } from '../iso/applyData.js';
 import { Log } from './Log.js';
 import pth from './pth.js';
 
@@ -338,9 +339,7 @@ export async function wcSsr(html, options = {}) {
   } = options;
 
   // Pre-pass: inject data tokens
-  for (let key in data) {
-    html = html.replaceAll(openToken + key + closeToken, data[key]);
-  }
+  html = applyData(html, data, openToken, closeToken);
 
   // Check if there are any custom elements to process
   if (!/\<[a-z]+-[\w-]+/.test(html)) {
