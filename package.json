@@ -1,6 +1,6 @@
 {
   "name": "jsda-kit",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "access": "public",
   "description": "JSDA Toolkit for modern Web",
   "keywords": [
@@ -65,7 +65,7 @@
   },
   "dependencies": {
     "@minify-html/node": "^0.16.4",
-    "@symbiotejs/symbiote": "^3.13.0",
+    "@symbiotejs/symbiote": "^3.13.2",
     "@types/node": "^24.3.1",
     "esbuild": "^0.25.9",
     "esbuild-minify-templates": "^0.11.0",
