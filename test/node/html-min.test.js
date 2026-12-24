@@ -30,6 +30,11 @@ describe('htmlMin', () => {
     assert.ok(result.includes('backdrop-filter: blur(1px); -webkit-backdrop-filter: blur(1px)'));
   });
 
+  it('should keep closing tags that end the content of a custom element', () => {
+    let html = '<my-card><p>One</p></my-card><ul><my-item><li>Two</li></my-item></ul>';
+    assert.equal(htmlMin(html), html);
+  });
+
   it('should leave style elements inside scripts as they are', () => {
     let result = htmlMin('<script>console.log("<style>a { color: red }</style>");</script>');
     assert.ok(result.includes('<style>a { color: red }</style>'));

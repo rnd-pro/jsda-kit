@@ -14,5 +14,7 @@ export function htmlMin(html) {
     minify_css: false,
     minify_js: true,
     keep_comments: false,
+    // Browsers ignore the closing tag of a custom element when `</p>` or `</li>` before it is missing
+    keep_closing_tags: true,
   }).toString();
 }
