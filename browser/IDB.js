@@ -164,12 +164,7 @@ export class DbInstance {
     return new Promise((resolve, reject) => {
       request.onsuccess = (e) => {
         // @ts-ignore
-        if (e.target.result?._value) {
-          // @ts-ignore
-          resolve(e.target.result._value);
-        } else {
-          resolve(null);
-        }
+        resolve(e.target.result?._value ?? null);
       };
       request.onerror = (e) => {
         reject(e);
