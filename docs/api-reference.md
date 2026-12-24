@@ -39,7 +39,7 @@ This entry also loads the Node.js minifiers. Browser code imports a helper from 
 | `getProjectStructure` | `(dir) → Object` | Directory structure analysis |
 | `getImportMap` | `(packages?, useVersion?, cdnSchema?) → string` | Import map HTML generation |
 | `wcSsr` | `(html, options?) → Promise<string>` | Web component SSR |
-| `closeSsrSession` | `() → Promise<void>` | Release the SSR session reused by `wcSsr` |
+| `closeSsrSession` | `() → Promise<void>` | Release the SSR sessions kept by `wcSsr` |
 | `SSR` | `Class` | Symbiote.js SSR class (re-export) |
 | `Log` | `Class` | Logging utility |
 

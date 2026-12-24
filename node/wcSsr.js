@@ -2,6 +2,7 @@ import { readFileSync, statSync } from 'fs';
 import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'url';
 import { SSR } from '@symbiotejs/symbiote/node/SSR.js';
+import { extensions } from '@symbiotejs/symbiote/core/extensions.js';
 import { Log } from './Log.js';
 import pth from './pth.js';
 
@@ -33,17 +34,19 @@ let ssrImportId = 0;
  */
 
 /**
- * One SSR environment with its imported components, reused while the imported files stay unchanged.
- * Its globals (document, window, and others) are present only during a render.
+ * One SSR environment with its imported components, kept until an imported file changes. Every set of imports has its
+ * own, so a page never renders a component that only another page imports.
+ * Its globals (document, window, and others) and Symbiote.js hooks are present only during a render.
  * @typedef {Object} SsrSession
- * @property {string} key
+ * @property {SsrModule[]} modules
+ * @property {typeof SSR} SSR Own instance of the class, because it holds one document
  * @property {SsrFailure[]} importFailures
- * @property {PropertyKey[]} globalNames Globals added by SSR.init()
- * @property {Map<PropertyKey, PropertyDescriptor>} suspendedGlobals
+ * @property {Map<PropertyKey, PropertyDescriptor>} globals
+ * @property {Map<string, any>} hooks
  */
 
-/** @type {SsrSession | null} */
-let session = null;
+/** @type {Map<string, SsrSession>} */
+let sessions = new Map();
 
 /**
  * Resolves component modules in import order. Barrel files contribute their relative
@@ -134,10 +137,10 @@ function getSessionKey(modules) {
  * Cache-busting gives each session fresh module instances that register in its own registry. When session modules
  * import each other, the hook points them to the same instances, so a component is not registered twice.
  * @param {SsrModule[]} modules
+ * @param {string} importQuery
  * @returns {Promise<SsrFailure[]>}
  */
-async function importSsrModules(modules) {
-  let importQuery = '?ssr=' + ++ssrImportId;
+async function importSsrModules(modules, importQuery) {
   let sessionUrls = new Set(modules.map(({ url }) => url));
   let hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -192,48 +195,72 @@ function throwOnFailures(failures) {
   throw new AggregateError(errors, errors.map(({ message }) => message).join('\n'));
 }
 
-function suspendSessionGlobals() {
-  for (let name of session.globalNames) {
+/**
+ * @param {SsrSession} session
+ */
+function suspendSession({ globals, hooks }) {
+  for (let name of globals.keys()) {
     let descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
     if (descriptor) {
-      session.suspendedGlobals.set(name, descriptor);
+      globals.set(name, descriptor);
       Reflect.deleteProperty(globalThis, name);
+    }
+  }
+  for (let name of hooks.keys()) {
+    extensions.delete(name);
+  }
+}
+
+/**
+ * @param {SsrSession} session
+ */
+function resumeSession({ globals, hooks }) {
+  for (let [name, descriptor] of globals) {
+    Object.defineProperty(globalThis, name, descriptor);
+  }
+  for (let [name, hook] of hooks) {
+    extensions.set(name, hook);
+  }
+}
+
+/**
+ * Closes the sessions whose files have changed.
+ */
+function closeStaleSessions() {
+  for (let [key, session] of sessions) {
+    if (getSessionKey(session.modules) !== key) {
+      session.SSR.destroy();
+      sessions.delete(key);
     }
   }
 }
 
-function resumeSessionGlobals() {
-  for (let [name, descriptor] of session.suspendedGlobals) {
-    Object.defineProperty(globalThis, name, descriptor);
-  }
-  session.suspendedGlobals.clear();
-}
-
 /**
- * Leaves the new session's globals in place for the render that follows.
+ * Leaves the new session active for the render that follows.
  * @param {string} key
  * @param {SsrModule[]} modules
+ * @returns {Promise<SsrSession>}
  */
 async function openSession(key, modules) {
-  closeSession();
+  closeStaleSessions();
+  let importQuery = '?ssr=' + ++ssrImportId;
+  let sessionSsr = (await import(import.meta.resolve('@symbiotejs/symbiote/node/SSR.js') + importQuery)).SSR;
   let globalsBefore = new Set(Reflect.ownKeys(globalThis));
-  await SSR.init();
-  session = {
-    key,
+  let hooksBefore = new Set(extensions.keys());
+  await sessionSsr.init();
+  /** @type {SsrSession} */
+  let session = {
+    modules,
+    SSR: sessionSsr,
     importFailures: [],
-    globalNames: Reflect.ownKeys(globalThis).filter((name) => !globalsBefore.has(name)),
-    suspendedGlobals: new Map(),
+    globals: new Map(Reflect.ownKeys(globalThis)
+      .filter((name) => !globalsBefore.has(name))
+      .map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)])),
+    hooks: new Map([...extensions].filter(([name]) => !hooksBefore.has(name))),
   };
-  session.importFailures = await importSsrModules(modules);
-}
-
-/**
- * Expects the session's globals to be suspended.
- */
-function closeSession() {
-  if (!session) return;
-  session = null;
-  SSR.destroy();
+  session.importFailures = await importSsrModules(modules, importQuery);
+  sessions.set(key, session);
+  return session;
 }
 
 /** @type {Promise<void>} */
@@ -268,13 +295,14 @@ async function withSsrLock(task) {
 async function renderInSession(html, imports, ssrOptions, strict) {
   let { modules, failures } = resolveSsrModules(imports);
   let key = getSessionKey(modules);
+  let session = sessions.get(key);
+  if (session) {
+    resumeSession(session);
+  } else {
+    session = await openSession(key, modules);
+    strict || warnAboutFailures(session.importFailures);
+  }
   try {
-    if (session?.key === key) {
-      resumeSessionGlobals();
-    } else {
-      await openSession(key, modules);
-      strict || warnAboutFailures(session.importFailures);
-    }
     if (strict) {
       throwOnFailures([
         ...failures,
@@ -283,21 +311,17 @@ async function renderInSession(html, imports, ssrOptions, strict) {
     } else {
       warnAboutFailures(failures);
     }
-    return await SSR.processHtml(html, ssrOptions);
+    return await session.SSR.processHtml(html, ssrOptions);
   } finally {
-    if (session) {
-      suspendSessionGlobals();
-    } else {
-      SSR.destroy();
-    }
+    suspendSession(session);
   }
 }
 
 /**
  * Render HTML with Web Component SSR using Symbiote.js SSR engine.
  * Injects data tokens first, then processes custom elements via SSR.processHtml().
- * Calls with the same imports reuse one SSR session until an imported file changes.
- * Call closeSsrSession() before using SSR.init()/SSR.destroy() directly in the same process.
+ * Every set of imports has its own SSR session, which is reused until an imported file changes.
+ * Do not call it between SSR.init() and SSR.destroy() of your own code: both need the same globals.
  *
  * @param {String} html HTML with Custom Elements to render
  * @param {WcSsrOptions} [options]
@@ -328,7 +352,6 @@ export async function wcSsr(html, options = {}) {
       if (imports.length) {
         return await renderInSession(html, imports, ssrOptions, strict);
       }
-      closeSession();
       return await SSR.processHtml(html, ssrOptions);
     } catch (e) {
       if (strict) throw e;
@@ -339,12 +362,15 @@ export async function wcSsr(html, options = {}) {
 }
 
 /**
- * Releases the reused SSR session and its DOM.
+ * Releases all SSR sessions and their DOM.
  * @returns {Promise<void>}
  */
 export function closeSsrSession() {
   return withSsrLock(async () => {
-    closeSession();
+    for (let session of sessions.values()) {
+      session.SSR.destroy();
+    }
+    sessions.clear();
   });
 }
 

@@ -138,9 +138,9 @@ let result = await wcSsr('<app-hello></app-hello>', {
 | `ssrOptions` | `Object` | `{}` | Options passed to `SSR.processHtml()` |
 | `strict` | `boolean` | `false` | Throw when a component import or the render fails. Otherwise a warning is logged and the HTML is returned without that component. Static builds always use strict mode |
 
-Calls with the same `imports` share one SSR session: components are imported once and reused until one of the imported files (or a file a barrel re-exports) changes. DOM globals such as `window` and `document` exist only while a render runs. Module-level state in components therefore persists across renders of the same session.
+Every set of `imports` has its own SSR session: components are imported once and reused until one of the imported files (or a file a barrel re-exports) changes. A component that only another set imports is not rendered. DOM globals such as `window` and `document` exist only while a render runs. Module-level state in components therefore persists across renders of the same session.
 
-`build()` closes the session when it finishes. Call `closeSsrSession()` from `jsda-kit/node` to release it yourself, and always before using `SSR.init()` and `SSR.destroy()` directly in the same process.
+`build()` closes the sessions when it finishes. Call `closeSsrSession()` from `jsda-kit/node` to release them yourself. Do not call `wcSsr()` between your own `SSR.init()` and `SSR.destroy()`: both use the same globals.
 
 ### Direct SSR Access
 

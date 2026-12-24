@@ -32,6 +32,18 @@ function renderBadge() {
   });
 }
 
+/**
+ * @param {String} tag
+ * @returns {String[]} SSR imports with this component only
+ */
+function writeComponent(tag) {
+  let filePath = path.join(tmpRoot, tag + '.js');
+  fs.writeFileSync(filePath, COMPONENT_SOURCE.replace('session-badge', tag));
+  return [
+    './' + path.relative(process.cwd(), filePath),
+  ];
+}
+
 describe('wcSsr session reuse', () => {
   beforeEach(() => {
     tmpRoot = fs.mkdtempSync(path.join(process.cwd(), 'tmp-jsda-ssr-session-'));
@@ -73,6 +85,89 @@ describe('wcSsr session reuse', () => {
 
     assert.match(await renderBadge(), /<span>Badge<\/span>/);
     assert.equal(globalThis.__jsdaSessionEvaluations, 2);
+  });
+
+  it('imports the components of every page once when pages are opened in turn', async () => {
+    let otherImports = writeComponent('other-badge');
+    for (let i = 0; i < 3; i++) {
+      assert.match(await renderBadge(), /<span>Badge<\/span>/);
+      assert.match(await wcSsr('<other-badge></other-badge>', {
+        imports: otherImports,
+      }), /<span>Badge<\/span>/);
+    }
+    assert.equal(globalThis.__jsdaSessionEvaluations, 2);
+  });
+
+  it('does not render components that only another page imports', async () => {
+    let otherImports = writeComponent('other-badge');
+    await renderBadge();
+    let options = {
+      imports: otherImports,
+    };
+    await wcSsr('<other-badge></other-badge>', options);
+
+    assert.equal(await wcSsr('<session-badge></session-badge>', options), '<session-badge></session-badge>');
+  });
+
+  it('reopens only the session with the changed file', async () => {
+    let options = {
+      imports: writeComponent('other-badge'),
+    };
+    await renderBadge();
+    await wcSsr('<other-badge></other-badge>', options);
+    let later = new Date(Date.now() + 5000);
+    fs.utimesSync(componentPath, later, later);
+
+    await renderBadge();
+    assert.equal(globalThis.__jsdaSessionEvaluations, 3);
+    await wcSsr('<other-badge></other-badge>', options);
+    assert.equal(globalThis.__jsdaSessionEvaluations, 3);
+  });
+
+  it('does not keep page data for the next visitor when pages are opened in turn', async () => {
+    let options = {
+      imports: [
+        './node_modules/@symbiotejs/symbiote/html-app/index.js',
+      ],
+    };
+    let renderName = (name) => wcSsr(`
+      <sym-context ctx="VISITOR">
+        <script type="application/json">{"name":"${name}"}</script>
+        <b bind="textContent: name"></b>
+      </sym-context>
+    `, options);
+
+    assert.match(await renderName('Ann'), />Ann<\/b>/);
+    await renderBadge();
+    assert.match(await renderName('Bob'), />Bob<\/b>/);
+  });
+
+  it('reuses list item classes when pages are opened in turn', async () => {
+    let filePath = path.join(tmpRoot, 'session-list.js');
+    fs.writeFileSync(filePath, `
+      import Symbiote, { html } from '@symbiotejs/symbiote';
+
+      class SessionList extends Symbiote {
+        init$ = {
+          items: [{ label: 'One' }],
+        };
+      }
+
+      SessionList.template = html\`
+        <ul itemize="items"><template><li>{{label}}</li></template></ul>
+      \`;
+      SessionList.reg('session-list');
+    `);
+    let renderList = () => wcSsr('<session-list></session-list>', {
+      imports: [
+        './' + path.relative(process.cwd(), filePath),
+      ],
+    });
+
+    let list = await renderList();
+    assert.match(list, /<sym-item-\d+.*One/);
+    await renderBadge();
+    assert.equal(await renderList(), list);
   });
 
   it('evaluates a component once when a barrel and another component also import it', async () => {
