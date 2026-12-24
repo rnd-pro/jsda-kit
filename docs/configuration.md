@@ -104,6 +104,8 @@ export default {
 | `entryPatterns` | `string[]` | `['index.js', 'index.*.js']` | Glob-style JSDA entry patterns |
 | `exclude` | `string[]` | `[]` | Glob-style source paths to skip during static processing |
 | `copy` | `{ from: string, to: string }[]` | `[]` | Static file/folder copy rules; `to` is relative to `outputDir` |
+| `port` | `number` | `3001` | Port of the [SSG preview](./ssg.md#preview); the next free one is used when it is busy |
+| `host` | `string` | `'127.0.0.1'` | Network address of the SSG preview |
 | `watch` | `string[]` | `[]` | Extra files or folders whose changes trigger an [SSG watcher](./ssg.md#ssg-watcher) rebuild |
 | `workers` | `number` | `0` | Worker threads for [parallel builds](./ssg.md#parallel-builds); `0` or `1` builds in the main thread |
 | `pdf.waitUntil` | `string \| string[]` | `'load'` | Puppeteer `page.setContent()` wait condition for PDF rendering |

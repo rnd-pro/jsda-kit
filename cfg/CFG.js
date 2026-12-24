@@ -45,6 +45,7 @@ const defaults = {
     outputDir: './dist',
     sourceDir: './src/static',
     port: 3001,
+    host: '127.0.0.1',
     entryPatterns: ['index.js', 'index.*.js'],
     exclude: [],
     copy: [],

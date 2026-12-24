@@ -64,6 +64,52 @@ function runCli(cwd, args, env = {}) {
 }
 
 /**
+ * @param {String} cwd
+ * @param {String[]} [args]
+ * @param {Object<string, string>} [env]
+ */
+function startWatcher(cwd, args = [], env = {}) {
+  let child = spawn(process.execPath, [CLI, 'ssg', ...args], {
+    cwd,
+    env: {
+      ...CHILD_ENV,
+      ...env,
+    },
+    timeout: 10000,
+  });
+  let watcher = {
+    stdout: '',
+    stderr: '',
+
+    /**
+     * @param {RegExp} pattern
+     * @returns {Promise<RegExpMatchArray>}
+     */
+    async waitFor(pattern) {
+      while (!pattern.test(watcher.stdout)) {
+        await once(child.stdout, 'data', {
+          signal: AbortSignal.timeout(5000),
+        }).catch(() => assert.fail(`No ${pattern} in:\n${watcher.stdout}${watcher.stderr}`));
+      }
+      return watcher.stdout.match(pattern);
+    },
+
+    async stop() {
+      let closed = once(child, 'close');
+      child.kill();
+      await closed;
+    },
+  };
+  child.stdout.on('data', (data) => {
+    watcher.stdout += data;
+  });
+  child.stderr.on('data', (data) => {
+    watcher.stderr += data;
+  });
+  return watcher;
+}
+
+/**
  * Puts a replacement for `npx` first in PATH, so commands do not use the network.
  * @param {String} dir
  * @param {String} script
@@ -317,37 +363,62 @@ describe('jsda commands', {
     }
   });
 
-  it('previews the folder from --output and reports rebuilds in one line', async () => {
+  it('rebuilds on changes, reports it in one line, and reloads the preview without other packages', async () => {
     let dir = createProject({
       'src/static/index.html.js': PAGE,
     });
-    fs.mkdirSync(path.join(dir, 'node_modules'));
-    fs.symlinkSync(KIT_ROOT, path.join(dir, 'node_modules/jsda-kit'), 'dir');
-    let child = spawn(process.execPath, [CLI, 'ssg', '--output', './public site'], {
-      cwd: dir,
-      env: {
-        ...CHILD_ENV,
-        ...createFakeNpx(dir, 'echo "preview: $*"'),
-      },
-      timeout: 10000,
+    let watcher = startWatcher(dir, ['--output', './public site'], {
+      PATH: '',
     });
-    let stdout = '';
-    let isChanged = false;
-    for await (let data of child.stdout) {
-      stdout += data;
-      if (/preview: .*\n/.test(stdout) && !isChanged) {
-        isChanged = true;
+    try {
+      let [, url] = await watcher.waitFor(/Preview: (http:\/\/localhost:\d+)\n/);
+      let page = await (await fetch(url)).text();
+      assert.match(page, /live-reload\.js/);
+      let events = await fetch(url + '/.jsda/events');
+      let reader = events.body.pipeThrough(new TextDecoderStream()).getReader();
+      let firstBuild = await reader.read();
+
+      fs.writeFileSync(path.join(dir, 'src/static/index.html.js'), `export default '<h1>changed</h1>';\n`);
+      await watcher.waitFor(/^DONE {2}src\/static\/index\.html\.js > 1 file, 16 B in /m);
+      let secondBuild = await reader.read();
+      assert.notEqual(secondBuild.value, firstBuild.value);
+      assert.match(await (await fetch(url)).text(), /^<h1>changed<\/h1><script/);
+      assert.equal(fs.readFileSync(path.join(dir, 'public site/index.html'), 'utf8'), '<h1>changed</h1>');
+      await reader.cancel();
+    } finally {
+      await watcher.stop();
+    }
+  });
+
+  it('replaces a running build without reporting it as failed', async () => {
+    for (let slowPage of [
+      // Puppeteer handles the signal the same way: the build goes on and fails.
+      `process.on('SIGTERM', () => fail(new Error('Connection closed.')));
+       let fail;
+       export default () => new Promise((resolve, reject) => {
+         fail = reject;
+         console.log('started');
+         setTimeout(resolve, 9000);
+       });`,
+      `export default () => {
+         console.log('started');
+         while (true) {}
+       };`,
+    ]) {
+      let dir = createProject({
+        'src/static/index.html.js': slowPage,
+      });
+      let watcher = startWatcher(dir);
+      try {
+        await watcher.waitFor(/started/);
         fs.writeFileSync(path.join(dir, 'src/static/index.html.js'), `export default '<h1>changed</h1>';\n`);
-      }
-      if (/^DONE .*index\.html\.js > /m.test(stdout)) {
-        break;
+        await watcher.waitFor(/^DONE .*index\.html\.js > 1 file/m);
+        await watcher.waitFor(/Preview:/);
+        assert.equal(watcher.stderr, '');
+      } finally {
+        await watcher.stop();
       }
     }
-    child.kill();
-
-    assert.match(stdout, /preview: .*serve \.\/public site -l/);
-    assert.match(stdout, /^DONE {2}src\/static\/index\.html\.js > 1 file, 16 B in /m);
-    assert.equal(fs.readFileSync(path.join(dir, 'public site/index.html'), 'utf8'), '<h1>changed</h1>');
   });
 
   it('exits with an error for wrong usage', async () => {

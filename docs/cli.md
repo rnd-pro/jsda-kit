@@ -68,7 +68,7 @@ PDF rendering requires `puppeteer` installed in the project.
 
 ### `ssg`
 
-Start SSG watcher for development. Watches `sourceDir` for changes and rebuilds automatically. PDF entries are skipped.
+Start SSG watcher for development. Watches `sourceDir` for changes, rebuilds automatically, and serves a [preview](./ssg.md#preview) that reloads open pages. PDF entries are skipped.
 
 ```bash
 jsda ssg

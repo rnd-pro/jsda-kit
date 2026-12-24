@@ -1,4 +1,45 @@
+import fs from 'fs';
 import path from 'path';
+
+/**
+ * @param {String} urlPath
+ * @returns {String | null} null when the path is not valid percent-encoding
+ */
+export function decodePath(urlPath) {
+  try {
+    return decodeURIComponent(urlPath);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {String} filePath
+ * @returns {fs.Stats | null} null when the path does not exist or is not valid
+ */
+function getStats(filePath) {
+  try {
+    return fs.statSync(filePath);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {String} filePath
+ * @returns {Boolean}
+ */
+export function isFile(filePath) {
+  return Boolean(getStats(filePath)?.isFile());
+}
+
+/**
+ * @param {String} filePath
+ * @returns {Boolean}
+ */
+export function isDirectory(filePath) {
+  return Boolean(getStats(filePath)?.isDirectory());
+}
 
 /**
  * Dotfiles stay private, except the public folder defined by RFC 8615.

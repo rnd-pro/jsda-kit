@@ -1,26 +1,29 @@
 import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
+import { fileURLToPath } from 'url';
 import CFG, { assertConfig, getSsrImports } from '../cfg/CFG.js';
+import { createPreviewServer } from '../server/previewServer.js';
 import { Log } from './Log.js';
 import { header } from './terminal/theme.js';
 
 const REBUILD_DELAY_MS = 100;
+const STOP_TIMEOUT_MS = 1000;
 const CFG_FILE = './project.cfg.js';
+const BUILD_SCRIPT = fileURLToPath(new URL('./ci.js', import.meta.url));
 
 assertConfig();
 
-let processor = fs.existsSync('./node_modules/jsda-kit/node/ci.js')
-  ? './node_modules/jsda-kit/node/ci.js'
-  : './node/ci.js';
-
 let watchTimeout;
-/** @type {import('child_process').ChildProcess} */
-let cp;
-let serveStarted = false;
 
-let out = CFG.static.outputDir;
-let port = CFG.static.port;
+/** @type {import('child_process').ChildProcess | null} */
+let runningBuild = null;
+
+/** Change that arrived during a build. Its build starts when the running one has stopped, so only one writes files. */
+let queuedChange = '';
+
+/** @type {ReturnType<typeof createPreviewServer> | null} */
+let preview = null;
 
 let outputDirs = [
   CFG.static.outputDir,
@@ -53,23 +56,20 @@ function getWatchPaths() {
   return unique.filter((watchPath) => !unique.some((other) => isInside(watchPath, other)));
 }
 
-function startServe() {
-  if (serveStarted) return;
-  serveStarted = true;
-  let serve = spawn('npx', ['-y', 'serve', out, '-l', String(port)], {
-    stdio: 'pipe',
-    shell: process.platform === 'win32',
-  });
-  serve.stdout.on('data', (data) => {
-    process.stdout.write(data);
-  });
-  serve.stderr.on('data', (data) => {
-    process.stderr.write(data);
-  });
-  serve.on('error', (err) => {
-    Log.err('Preview server:', err.message);
-  });
-  Log.info('Preview:', `http://localhost:${port}`);
+/**
+ * Pages stay as they are after a failed build.
+ * @param {Boolean} isSuccessful
+ */
+function updatePreview(isSuccessful) {
+  if (!preview) {
+    preview = createPreviewServer({
+      root: CFG.static.outputDir,
+      host: CFG.static.host,
+      port: CFG.static.port,
+    });
+  } else if (isSuccessful) {
+    preview.reload();
+  }
 }
 
 /**
@@ -77,14 +77,34 @@ function startServe() {
  * @param {String} [changedPath] Empty for the first build
  */
 function runBuild(changedPath = '') {
-  cp = spawn('node', [processor], {
+  let build = spawn(process.execPath, [BUILD_SCRIPT], {
     stdio: 'inherit',
     env: {
       ...process.env,
       JSDA_WATCH_CHANGE: changedPath && path.relative(process.cwd(), changedPath),
     },
   });
-  cp.on('exit', startServe);
+  runningBuild = build;
+  build.on('exit', (code) => {
+    runningBuild = null;
+    if (queuedChange) {
+      let nextChange = queuedChange;
+      queuedChange = '';
+      runBuild(nextChange);
+      return;
+    }
+    updatePreview(code === 0);
+  });
+}
+
+/**
+ * Project code that blocks the build process also blocks its signal handler, so the process is killed after a timeout.
+ * @param {import('child_process').ChildProcess} build
+ */
+function stopBuild(build) {
+  build.kill();
+  let killTimeout = setTimeout(() => build.kill('SIGKILL'), STOP_TIMEOUT_MS);
+  build.once('exit', () => clearTimeout(killTimeout));
 }
 
 /**
@@ -94,11 +114,14 @@ function scheduleRebuild(changedPath) {
   if (outputDirs.some((dir) => changedPath === dir || isInside(changedPath, dir))) return;
   clearTimeout(watchTimeout);
   watchTimeout = setTimeout(() => {
-    if (cp) {
-      cp.kill();
-      cp = null;
+    if (!runningBuild) {
+      runBuild(changedPath);
+      return;
     }
-    runBuild(changedPath);
+    if (!queuedChange) {
+      stopBuild(runningBuild);
+    }
+    queuedChange = changedPath;
   }, REBUILD_DELAY_MS);
 }
 

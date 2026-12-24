@@ -17,7 +17,10 @@ declare type JSDA_CFG = {
   static?: Partial<{
     outputDir: string;
     sourceDir: string;
+    /** Port of the `jsda ssg` preview. The next free one is used when it is busy. */
     port: number;
+    /** Network address of the `jsda ssg` preview. Set '0.0.0.0' to open it from other devices or outside a container. */
+    host: string;
     /** Glob-style JSDA entry file patterns. Patterns without "/" match filenames in any sourceDir folder. */
     entryPatterns: string[];
     /** Glob-style source-relative paths to exclude from static processing. */

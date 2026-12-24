@@ -13,19 +13,12 @@ import { wcSsr } from '../node/wcSsr.js';
 import { getJsdaOutput } from '../node/getJsdaOutput.js';
 import { header } from '../node/terminal/theme.js';
 import { logRequest } from './requestLog.js';
-import { resolveRequestPath } from './resolveRequestPath.js';
+import { decodePath, isFile, resolveRequestPath } from './resolveRequestPath.js';
+import { getContentType, isTextMime } from './contentType.js';
+import { getServerUrl } from './getServerUrl.js';
 
 /** @type {Object<string, {type: string, content: string | Buffer}>} */
 const cache = Object.create(null);
-
-const encPart = '; charset=utf-8';
-
-const LOCAL_ADDRESSES = [
-  '127.0.0.1',
-  '0.0.0.0',
-  '::1',
-  '::',
-];
 
 /**
  * @param {String} url
@@ -47,18 +40,6 @@ function getModuleUrl(filePath) {
 }
 
 /**
- * @param {String} filePath
- * @returns {Boolean}
- */
-function isFile(filePath) {
-  try {
-    return fs.statSync(filePath).isFile();
-  } catch {
-    return false;
-  }
-}
-
-/**
  * @returns {Promise<Object<string, string>>}
  */
 async function getRoutes() {
@@ -67,26 +48,6 @@ async function getRoutes() {
     return {};
   }
   return (await import(pathToFileURL(pth(CFG.dynamic.routes)).href)).default;
-}
-
-/**
- * @param {String} urlPath
- * @returns {String | null} null when the path is not valid percent-encoding
- */
-function decodePath(urlPath) {
-  try {
-    return decodeURIComponent(urlPath);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * @param {String} mimeType
- * @returns {Boolean}
- */
-function isTextMime(mimeType) {
-  return mimeType.startsWith('text/') || mimeType === 'application/json' || mimeType === 'image/svg+xml';
 }
 
 /**
@@ -166,7 +127,7 @@ async function handleRequest(req, res) {
       cache[req.url] = { type, content };
     }
     res.statusCode = code;
-    res.setHeader('Content-Type', isTextMime(type) ? type + encPart : type);
+    res.setHeader('Content-Type', getContentType(type));
     res.end(content);
     logRequest(req, code, note, performance.now() - startTime);
   };
@@ -320,7 +281,7 @@ export function createServer(options = {}) {
       Log.err('Request error:', req.url, err);
       if (!res.headersSent) {
         res.writeHead(500, {
-          'Content-Type': 'text/plain' + encPart,
+          'Content-Type': getContentType('text/plain'),
         });
       }
       res.end('JSDA SERVER ERROR');
@@ -335,10 +296,8 @@ export function createServer(options = {}) {
     };
 
   JSDAServer.listen(listenOptions, () => {
-    let { address, port } = /** @type {import('net').AddressInfo} */ (JSDAServer.address());
-    let hostName = LOCAL_ADDRESSES.includes(address) ? 'localhost' : address;
     if (CFG.log) {
-      console.log(header('serve', `http://${hostName}:${port}`));
+      console.log(header('serve', getServerUrl(JSDAServer)));
     }
   });
 

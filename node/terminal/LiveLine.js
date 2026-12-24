@@ -11,6 +11,7 @@ export class LiveLine {
   #lastDrawTime = 0;
   /** @type {(() => void) | null} */
   #restoreStreams = null;
+  #stopOnExit = () => this.stop();
 
   start() {
     let streams = [
@@ -30,6 +31,7 @@ export class LiveLine {
         stream.write = originalWrites[index];
       });
     };
+    process.once('exit', this.#stopOnExit);
   }
 
   /**
@@ -54,6 +56,7 @@ export class LiveLine {
   stop() {
     this.#restoreStreams?.();
     this.#restoreStreams = null;
+    process.off('exit', this.#stopOnExit);
   }
 
 }

@@ -140,7 +140,7 @@ Each worker has its own module graph and SSR session, so parallel builds pay off
 
 ## SSG Watcher
 
-For development, the watcher rebuilds on file changes and starts a local static file server (`npx serve`) on the output directory after the first successful build:
+For development, the watcher rebuilds on file changes and previews the output directory at `http://localhost:3001`. Open pages reload after every successful build:
 
 ```bash
 npx jsda ssg
@@ -163,6 +163,25 @@ export default {
 ```
 
 Changes inside the output directories are ignored. Restart the watcher after changing watch-related settings.
+
+A change during a build stops that build and starts a new one. After a failed build, open pages stay as they are until the next successful one.
+
+### Preview
+
+The preview finds files the way static hostings do: `index.html` for folders, `about.html` for `/about`, and the `404.html` of the site for missing pages. Dotfiles are not served, except `.well-known`. When the port is busy, the next free one is used, and the terminal shows the address.
+
+The live reload script is added only to pages opened in a browser tab, never to the files in the output directory. A Content Security Policy has to allow scripts from the same origin (`'self'`) for it to run.
+
+The preview accepts connections only from the same machine by default. To open it from other devices, set the host:
+
+```js
+export default {
+  static: {
+    port: 3001,
+    host: '0.0.0.0',
+  },
+};
+```
 
 ## PDF Generation
 

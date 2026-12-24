@@ -95,7 +95,7 @@ JSDA-Kit is not an opinionated vector database or embedding engine. It provides 
 - **Tagged template minification** -- `html` and `css` tagged template literals minified automatically inside bundles; untagged templates left untouched
 - **Asset minification** -- HTML (via `@minify-html/node`), CSS, and SVG minified by default with per-file excludes
 - **Automatic sitemap** -- generates `sitemap.xml` from built HTML pages with configurable base URL, exclusions, `lastmod`, change frequency, and priority
-- **SSG watcher** -- `jsda ssg` rebuilds on file changes during development
+- **SSG watcher** -- `jsda ssg` rebuilds on file changes and reloads the open preview pages
 
 ### JSDA Server
 - **Route-based SSR pipeline** -- `Request → Route Lookup → Data Injection → SSR → Minification → Response`; define routes as a simple JS object mapping paths to `.html.js` modules
