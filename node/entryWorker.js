@@ -4,12 +4,4 @@ import { buildEntries } from './build.js';
 
 Object.assign(CFG, workerData.cfg);
 
-try {
-  parentPort.postMessage({
-    writtenPaths: await buildEntries(workerData.entryPaths),
-  });
-} catch (e) {
-  parentPort.postMessage({
-    error: e.message,
-  });
-}
+parentPort.postMessage(await buildEntries(workerData.entryPaths));

@@ -13,6 +13,7 @@ let ssrImportId = 0;
  * @property {string} [closeToken] Token close delimiter (default: ']}')
  * @property {string[]} [imports] Component module paths to import for SSR
  * @property {{ nonce?: string }} [ssrOptions] Options passed to SSR.processHtml
+ * @property {boolean} [strict] Throw when a component import or the render fails, instead of a warning and HTML as is
  */
 
 /**
@@ -23,10 +24,18 @@ let ssrImportId = 0;
  */
 
 /**
+ * @typedef {Object} SsrFailure
+ * @property {string} title
+ * @property {string} target
+ * @property {string} reason
+ */
+
+/**
  * One SSR environment with its imported components, reused while the imported files stay unchanged.
  * Its globals (document, window, and others) are present only during a render.
  * @typedef {Object} SsrSession
  * @property {string} key
+ * @property {SsrFailure[]} importFailures
  * @property {PropertyKey[]} globalNames Globals added by SSR.init()
  * @property {Map<PropertyKey, PropertyDescriptor>} suspendedGlobals
  */
@@ -39,11 +48,13 @@ let session = null;
  * re-exports and imports first, so `.reg()` calls run against the session's DOM.
  *
  * @param {string[]} imports
- * @returns {SsrModule[]}
+ * @returns {{ modules: SsrModule[], failures: SsrFailure[] }}
  */
 function resolveSsrModules(imports) {
   /** @type {SsrModule[]} */
   let modules = [];
+  /** @type {SsrFailure[]} */
+  let failures = [];
   for (let imp of imports) {
     let fileUrl = pth(imp, true);
     /** @type {string} */
@@ -51,7 +62,11 @@ function resolveSsrModules(imports) {
     try {
       source = readFileSync(fileURLToPath(fileUrl), 'utf8');
     } catch (e) {
-      Log.warn('[WC SSR] Cannot read import:', imp, e.message);
+      failures.push({
+        title: '[WC SSR] Cannot read import:',
+        target: imp,
+        reason: e.message,
+      });
       continue;
     }
 
@@ -93,7 +108,10 @@ function resolveSsrModules(imports) {
       failureTarget: imp,
     });
   }
-  return modules;
+  return {
+    modules,
+    failures,
+  };
 }
 
 /**
@@ -112,15 +130,39 @@ function getSessionKey(modules) {
 /**
  * Cache-busting gives each session fresh module instances that register in its own registry.
  * @param {SsrModule[]} modules
+ * @returns {Promise<SsrFailure[]>}
  */
 async function importSsrModules(modules) {
   let importQuery = '?ssr=' + ++ssrImportId;
+  /** @type {SsrFailure[]} */
+  let failures = [];
   for (let { url, failureMessage, failureTarget } of modules) {
     try {
       await import(url + importQuery);
     } catch (e) {
-      Log.warn(failureMessage, failureTarget, e.message);
+      failures.push({
+        title: failureMessage,
+        target: failureTarget,
+        reason: e?.message ?? String(e),
+      });
     }
+  }
+  return failures;
+}
+
+/**
+ * @param {SsrFailure[]} failures
+ */
+function warnAboutFailures(failures) {
+  failures.forEach(({ title, target, reason }) => Log.warn(title, target, reason));
+}
+
+/**
+ * @param {SsrFailure[]} failures
+ */
+function throwOnFailures(failures) {
+  if (failures.length) {
+    throw new Error(failures.map(({ title, target, reason }) => `${title} ${target}: ${reason}`).join('\n'));
   }
 }
 
@@ -152,10 +194,11 @@ async function openSession(key, modules) {
   await SSR.init();
   session = {
     key,
+    importFailures: [],
     globalNames: Reflect.ownKeys(globalThis).filter((name) => !globalsBefore.has(name)),
     suspendedGlobals: new Map(),
   };
-  await importSsrModules(modules);
+  session.importFailures = await importSsrModules(modules);
 }
 
 /**
@@ -193,16 +236,26 @@ async function withSsrLock(task) {
  * @param {String} html
  * @param {string[]} imports
  * @param {{ nonce?: string }} ssrOptions
+ * @param {boolean} strict
  * @returns {Promise<String>}
  */
-async function renderInSession(html, imports, ssrOptions) {
-  let modules = resolveSsrModules(imports);
+async function renderInSession(html, imports, ssrOptions, strict) {
+  let { modules, failures } = resolveSsrModules(imports);
   let key = getSessionKey(modules);
   try {
     if (session?.key === key) {
       resumeSessionGlobals();
     } else {
       await openSession(key, modules);
+      strict || warnAboutFailures(session.importFailures);
+    }
+    if (strict) {
+      throwOnFailures([
+        ...failures,
+        ...session.importFailures,
+      ]);
+    } else {
+      warnAboutFailures(failures);
     }
     return await SSR.processHtml(html, ssrOptions);
   } finally {
@@ -231,6 +284,7 @@ export async function wcSsr(html, options = {}) {
     closeToken = ']}',
     imports = [],
     ssrOptions = {},
+    strict = false,
   } = options;
 
   // Pre-pass: inject data tokens
@@ -246,11 +300,12 @@ export async function wcSsr(html, options = {}) {
   return withSsrLock(async () => {
     try {
       if (imports.length) {
-        return await renderInSession(html, imports, ssrOptions);
+        return await renderInSession(html, imports, ssrOptions, strict);
       }
       closeSession();
       return await SSR.processHtml(html, ssrOptions);
     } catch (e) {
+      if (strict) throw e;
       Log.warn('[WC SSR] SSR processing failed:', e.message);
       return html;
     }

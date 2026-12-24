@@ -1,11 +1,13 @@
 import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
-import CFG, { getSsrImports } from '../cfg/CFG.js';
+import CFG, { assertConfig, getSsrImports } from '../cfg/CFG.js';
 import { Log } from './Log.js';
 
 const REBUILD_DELAY_MS = 100;
 const CFG_FILE = './project.cfg.js';
+
+assertConfig();
 
 let processor = fs.existsSync('./node_modules/jsda-kit/node/ci.js')
   ? './node_modules/jsda-kit/node/ci.js'

@@ -246,10 +246,10 @@ Commands:
   scaffold         Scaffold a new JSDA project
 
 Options:
-  --help           Show help message
-  --version        Show version number
-  --port=<number>  Port for dev server (default: 3000)
-  --output=<dir>   Output directory for build (default: ./dist)
+  -h, --help       Show help message
+  -v, --version    Show version number
+  --port <number>  Port for dev server (default: 3000)
+  --output <dir>   Output directory for build (default: ./dist)
 ```
 
 ## Documentation

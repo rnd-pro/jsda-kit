@@ -1,32 +1,9 @@
 #!/usr/bin/env node
 
-import { Log } from '../node/Log.js';
-import { scaffold } from './scaffold.js';
 import { readFileSync } from 'fs';
-import { resolve, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { parseArgs } from './parseArgs.js';
 
-let __dirname = dirname(fileURLToPath(import.meta.url));
-let pkg = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf-8'));
-
-/**
- * @param {String[]} argv
- * @returns {{ command: string, flags: Object<string, string|boolean> }}
- */
-export function parseArgs(argv) {
-  /** @type {Record<string, string|boolean>} */
-  let flags = {};
-  let command = '';
-  for (let arg of argv) {
-    if (arg.startsWith('--')) {
-      let [key, val] = arg.slice(2).split('=');
-      flags[key] = val ?? true;
-    } else if (!command) {
-      command = arg;
-    }
-  }
-  return { command, flags };
-}
+let pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf-8'));
 
 const HELP_TEXT = `
 JSDA-Kit v${pkg.version} — JSDA Toolkit for modern Web
@@ -42,85 +19,80 @@ Commands:
   scaffold         Scaffold a new JSDA project
 
 Options:
-  --help           Show this help message
-  --version        Show version number
-  --port=<number>  Port for the dev server (default: 3000)
-  --output=<dir>   Output directory for build (default: ./dist)
+  -h, --help       Show this help message
+  -v, --version    Show version number
+  --port <number>  Port for the dev server (default: 3000)
+  --output <dir>   Output directory for build (default: ./dist)
 
 Examples:
-  jsda serve --port=8080
-  jsda build --output=./public
-  jsda build-pdf --output=./public
+  jsda serve --port 8080
+  jsda build --output ./public
+  jsda build-pdf --output ./public
   jsda scaffold
 `.trim();
 
-/** @type {Record<keyof cli_commands, (flags: Object) => Promise<void>>} */
+/** @type {Object<string, string>} */
+const OPTION_ENV = {
+  port: 'JSDA_PORT',
+  output: 'JSDA_OUTPUT',
+};
+
+// Command modules read the configuration when they load, so they are imported only after the options are applied.
+/** @type {Record<keyof cli_commands, () => Promise<void>>} */
 const CMD_MAP = {
 
-  ssg: async (flags) => {
-    if (flags.output) {
-      process.env.JSDA_OUTPUT = String(flags.output);
-    }
+  ssg: async () => {
     await import('../node/watch.js');
   },
 
-  'ssg-pdf': async (flags) => {
+  'ssg-pdf': async () => {
     process.env.JSDA_PDF = '1';
-    if (flags.output) {
-      process.env.JSDA_OUTPUT = String(flags.output);
-    }
     await import('../node/watch.js');
   },
 
-  serve: async (flags) => {
-    if (flags.port) {
-      process.env.JSDA_PORT = String(flags.port);
-    }
+  serve: async () => {
     await import('../server/index.js');
   },
 
-  build: async (flags) => {
-    if (flags.output) {
-      process.env.JSDA_OUTPUT = String(flags.output);
-    }
+  build: async () => {
     await import('../node/ci.js');
   },
 
-  'build-pdf': async (flags) => {
+  'build-pdf': async () => {
     process.env.JSDA_PDF = '1';
-    if (flags.output) {
-      process.env.JSDA_OUTPUT = String(flags.output);
-    }
     await import('../node/ci.js');
   },
 
   scaffold: async () => {
+    let { scaffold } = await import('./scaffold.js');
     scaffold();
   },
 
 };
 
-let { command, flags } = parseArgs(process.argv.slice(2));
-
-if (flags.version) {
-  console.log(pkg.version);
-  process.exit(0);
-}
-
-if (flags.help || !command) {
-  console.log(HELP_TEXT);
-  process.exit(0);
-}
-
-if (!CMD_MAP[command]) {
-  Log.err('JSDA CLI:', `Unknown command: ${command}`);
-  console.log(HELP_TEXT);
-  process.exit(1);
+/**
+ * @param {String} command
+ * @param {Object<string, string | boolean>} flags
+ */
+async function run(command, flags) {
+  if (flags.version) {
+    console.log(pkg.version);
+    return;
+  }
+  if (flags.help || !command) {
+    console.log(HELP_TEXT);
+    return;
+  }
+  for (let [name, value] of Object.entries(flags)) {
+    process.env[OPTION_ENV[name]] = String(value);
+  }
+  await CMD_MAP[command]();
 }
 
 try {
-  await CMD_MAP[command](flags);
+  let { command, flags } = parseArgs(process.argv.slice(2));
+  await run(command, flags);
 } catch (e) {
-  Log.err('JSDA CLI:', e);
+  console.error('JSDA CLI: ' + e.message);
   process.exit(1);
 }

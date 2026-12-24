@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
-import CFG, { getSsrEnabled, getSsrImports, getSsrNonce, isMinifyEnabled } from '../cfg/CFG.js';
+import CFG, { assertConfig, getSsrEnabled, getSsrImports, getSsrNonce, isMinifyEnabled } from '../cfg/CFG.js';
 import { checkDirExists } from './checkDirExists.js';
 import { findFiles } from './findFiles.js';
 import esbuild from 'esbuild';
@@ -16,7 +16,39 @@ import { getExternalDeps } from '../server/getExternalDeps.js';
 import { generateSitemap } from './sitemap.js';
 import { htmlToPdf, closePdfBrowser } from './htmlToPdf.js';
 import { buildEntriesInWorkers } from './entryWorkers.js';
+import { BuildError } from './BuildError.js';
 import { fmtPath, fileNameFromPath, globToRegExp, relativeSourcePath, isStaticExcluded, isInsideCopyFolder } from './staticPaths.js';
+
+/**
+ * @typedef {Object} BuildResult
+ * @property {Set<String>} writtenPaths
+ * @property {import('./BuildError.js').BuildFailure[]} failures
+ */
+
+/** @returns {BuildResult} */
+function createBuildResult() {
+  return {
+    writtenPaths: new Set(),
+    failures: [],
+  };
+}
+
+/**
+ * Records a failure of the task, so the rest of the build can continue.
+ * @param {String} source
+ * @param {BuildResult} result
+ * @param {() => void | Promise<void>} task
+ */
+async function collectFailure(source, result, task) {
+  try {
+    await task();
+  } catch (e) {
+    result.failures.push({
+      source,
+      message: String(e?.message || e),
+    });
+  }
+}
 
 /**
  * @returns {String[]}
@@ -100,7 +132,7 @@ function getStaticEntries() {
 
 /**
  * @param {String} filePath
- * @returns {Promise<String | { content: String, ssrImports: String[], pdfOptions?: Object } | null>}
+ * @returns {Promise<String | { content: String, ssrImports: String[], pdfOptions?: Object }>}
  */
 async function impWa(filePath) {
   let result = null;
@@ -122,16 +154,16 @@ async function impWa(filePath) {
   } else {
     let processRoot = process.cwd();
     let mdlUrl = pathToFileURL(path.resolve(processRoot, filePath)).href;
-    try {
-      let mdl = await import(mdlUrl);
-      result = {
-        content: await getJsdaOutput(mdl),
-        ssrImports: mdl.ssrImports || [],
-        pdfOptions: mdl.pdfOptions || {},
-      };
-    } catch (e) {
-      Log.err(e);
+    let mdl = await import(mdlUrl);
+    let content = await getJsdaOutput(mdl);
+    if (typeof content !== 'string' && !ArrayBuffer.isView(content)) {
+      throw new Error('Default export must be a string or a function that returns a string. Type: ' + typeof content);
     }
+    result = {
+      content,
+      ssrImports: mdl.ssrImports || [],
+      pdfOptions: mdl.pdfOptions || {},
+    };
   }
   return result;
 }
@@ -170,7 +202,11 @@ async function processEntry(entryPath, writtenPaths, options = {}) {
       let imports = [...getSsrImports(CFG), ...endpointSsrImports];
       let nonce = getSsrNonce(CFG);
       let ssrOptions = nonce ? { nonce } : {};
-      indexSrc = await wcSsr(String(indexSrc), { imports, ssrOptions });
+      indexSrc = await wcSsr(String(indexSrc), {
+        imports,
+        ssrOptions,
+        strict: true,
+      });
     }
     if (type === 'html' && isMinifyEnabled(CFG, 'html', [entryPath, outPath])) {
       indexSrc = htmlMin(String(indexSrc)).toString();
@@ -340,25 +376,35 @@ function groupEntriesByOutput(entryPaths) {
 }
 
 /**
+ * @param {String[]} entryPaths
+ * @param {BuildResult} result
+ */
+async function processEntries(entryPaths, result) {
+  await Promise.all(entryPaths.map((entryPath) => {
+    return collectFailure(entryPath, result, () => processEntry(entryPath, result.writtenPaths));
+  }));
+}
+
+/**
  * Builds regular entries in the current thread. Entry workers call this for their share.
  * @param {String[]} entryPaths
- * @returns {Promise<String[]>} Written output paths
+ * @returns {Promise<BuildResult>}
  */
 export async function buildEntries(entryPaths) {
-  let writtenPaths = new Set();
+  let result = createBuildResult();
   try {
-    await withProjectStructureCache(() => Promise.all(entryPaths.map((entryPath) => processEntry(entryPath, writtenPaths))));
+    await withProjectStructureCache(() => processEntries(entryPaths, result));
   } finally {
     await closeSsrSession();
   }
-  return [...writtenPaths];
+  return result;
 }
 
 /**
  * @param {{ pdf?: Boolean }} options
  */
 async function runBuild(options) {
-  let writtenPaths = new Set();
+  let result = createBuildResult();
   let entryArr = getStaticEntries();
   let regularEntries = entryArr.filter((entryPath) => !isPdfEntry(entryPath));
   let pdfEntries = options.pdf ? entryArr.filter(isPdfEntry) : [];
@@ -366,30 +412,36 @@ async function runBuild(options) {
   let entryGroups = groupEntriesByOutput(regularEntries);
   let workerCount = Math.min(Math.floor(Number(CFG.static.workers) || 0), entryGroups.length);
   if (workerCount > 1) {
-    for (let outPath of await buildEntriesInWorkers(entryGroups, workerCount)) {
-      writtenPaths.add(outPath);
+    for (let { writtenPaths, failures } of await buildEntriesInWorkers(entryGroups, workerCount)) {
+      writtenPaths.forEach((outPath) => result.writtenPaths.add(outPath));
+      result.failures.push(...failures);
     }
   } else {
-    await Promise.all(regularEntries.map((entryPath) => processEntry(entryPath, writtenPaths)));
+    await processEntries(regularEntries, result);
   }
   if (options.pdf) {
     Log.info('Processing JSDA PDF entries:', pdfEntries);
     try {
       for (let pdfEntry of pdfEntries) {
-        await processEntry(pdfEntry, writtenPaths, { pdf: true });
+        await collectFailure(pdfEntry, result, () => processEntry(pdfEntry, result.writtenPaths, { pdf: true }));
       }
     } finally {
       await closePdfBrowser();
     }
   }
-  copyStaticFiles(writtenPaths);
-  await generateSitemap();
+  await collectFailure('static files', result, () => copyStaticFiles(result.writtenPaths));
+  await collectFailure('sitemap', result, generateSitemap);
+  if (result.failures.length) {
+    throw new BuildError(result.failures);
+  }
 }
 
 /**
+ * Builds everything it can, then throws a BuildError that lists the sources that failed.
  * @param {{ pdf?: Boolean }} [options]
  */
 export async function build(options = {}) {
+  assertConfig();
   try {
     await withProjectStructureCache(() => runBuild(options));
   } finally {

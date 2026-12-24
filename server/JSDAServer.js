@@ -1,7 +1,7 @@
 import http from 'http';
 import fs from 'fs';
 import { pathToFileURL } from 'url';
-import CFG, { getSsrImports, getSsrNonce, isMinifyEnabled } from '../cfg/CFG.js';
+import CFG, { configError, getSsrImports, getSsrNonce, isMinifyEnabled } from '../cfg/CFG.js';
 import MIME_TYPES from './MIME_TYPES.js';
 import { jsBuild, cssBuild } from './build-asset.js';
 import { htmlMin } from '../node/htmlMin.js';
@@ -147,6 +147,15 @@ async function processHtmlPipeline(jsdaMdl, routeKey, reqUrl, reqHeaders) {
 }
 
 /**
+ * @param {Number} code
+ * @returns {'info' | 'warn' | 'err'}
+ */
+function getLogLevel(code) {
+  if (code >= 500) return 'err';
+  return code >= 400 ? 'warn' : 'info';
+}
+
+/**
  * @param {http.IncomingMessage} req
  * @param {http.ServerResponse} res
  */
@@ -165,7 +174,7 @@ async function handleRequest(req, res) {
     res.statusCode = code;
     res.setHeader('Content-Type', isTextMime(type) ? type + encPart : type);
     res.end(content);
-    Log[code === 200 ? 'info' : 'err'](req.method, req.url, code);
+    Log[getLogLevel(code)](req.method, req.url, code);
   };
 
   if (req.method === 'OPTIONS') {
@@ -295,6 +304,10 @@ async function handleRequest(req, res) {
  * @param {Boolean} [options.cache]
  */
 export function createServer(options = {}) {
+  if (configError) {
+    Log.err('JSDA server:', configError.message + ' Using the default configuration.');
+  }
+
   // Override CFG with options
   if (options.cache !== undefined) {
     CFG.dynamic.cache.inMemory = options.cache;

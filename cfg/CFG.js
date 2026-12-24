@@ -1,3 +1,5 @@
+import fs from 'fs';
+import { pathToFileURL } from 'url';
 import pth from '../node/pth.js';
 
 /**
@@ -117,12 +119,29 @@ const defaults = {
 /** @type {JSDA_CFG} */
 let cfg = {...defaults};
 
-try {
-  /** @type {JSDA_CFG} */
-  let cfgObj = (await import(pth('project.cfg.js'))).default;
-  cfg = deepMerge(defaults, cfgObj);
-} catch {
-  // project.cfg.js not found — using defaults (zero-config mode)
+/** @type {Error | null} */
+let configError = null;
+
+// Without project.cfg.js the defaults are used (zero-config mode)
+let cfgPath = pth('project.cfg.js');
+if (fs.existsSync(cfgPath)) {
+  try {
+    /** @type {JSDA_CFG} */
+    let cfgObj = (await import(pathToFileURL(cfgPath).href)).default;
+    cfg = deepMerge(defaults, cfgObj);
+  } catch (e) {
+    configError = new Error('Cannot load project.cfg.js: ' + (e?.message ?? e), {
+      cause: e,
+    });
+  }
+}
+
+/**
+ * Importing the configuration never throws, because tools that embed JSDA-Kit may run in a folder with an unrelated
+ * or broken project.cfg.js. Commands that depend on the project configuration call this first.
+ */
+function assertConfig() {
+  if (configError) throw configError;
 }
 
 if (process.env.JSDA_OUTPUT) {
@@ -214,5 +233,5 @@ function isMinifyEnabled(c, type, filePaths = '') {
   return !(c.minify.exclude || []).some((pattern) => paths.some((filePath) => filePath.includes(pattern)));
 }
 
-export { cfg, defaults, deepMerge, getSsrEnabled, getSsrImports, getSsrNonce, getSitemapEnabled, getSitemapConfig, getMarkdownExternalLinksConfig, isMinifyEnabled };
+export { cfg, configError, assertConfig, defaults, deepMerge, getSsrEnabled, getSsrImports, getSsrNonce, getSitemapEnabled, getSitemapConfig, getMarkdownExternalLinksConfig, isMinifyEnabled };
 export default cfg;

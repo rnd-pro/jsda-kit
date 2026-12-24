@@ -194,7 +194,7 @@ External links are links whose `href` starts with `http://`, `https://`, or `//`
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `log` | `boolean` | `true` | Enable console logging |
+| `log` | `boolean` | `true` | Enable console logging. Errors are printed to stderr even when it is `false` |
 
 ## Deep Merge Behavior
 

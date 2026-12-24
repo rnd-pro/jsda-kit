@@ -20,7 +20,7 @@ function getWorkerExecArgv() {
  * @param {String[]} entryPaths
  * @param {Object} cfg
  * @param {Worker[]} workers
- * @returns {Promise<String[]>}
+ * @returns {Promise<import('./build.js').BuildResult>}
  */
 function runWorker(entryPaths, cfg, workers) {
   return new Promise((resolve, reject) => {
@@ -40,13 +40,7 @@ function runWorker(entryPaths, cfg, workers) {
       return;
     }
     workers.push(worker);
-    worker.once('message', (result) => {
-      if (result.error) {
-        reject(new Error(result.error));
-      } else {
-        resolve(result.writtenPaths);
-      }
-    });
+    worker.once('message', resolve);
     worker.once('error', reject);
     worker.once('exit', (code) => {
       reject(new Error('JSDA entry worker stopped before finishing, exit code ' + code));
@@ -62,7 +56,7 @@ function runWorker(entryPaths, cfg, workers) {
  *
  * @param {String[][]} entryGroups
  * @param {Number} workerCount
- * @returns {Promise<String[]>} Written output paths
+ * @returns {Promise<import('./build.js').BuildResult[]>} One result per worker
  */
 export async function buildEntriesInWorkers(entryGroups, workerCount) {
   /** @type {String[][]} */
@@ -74,10 +68,9 @@ export async function buildEntriesInWorkers(entryGroups, workerCount) {
   /** @type {Worker[]} */
   let workers = [];
   try {
-    let results = await Promise.all(chunks
+    return await Promise.all(chunks
       .filter((entryPaths) => entryPaths.length)
       .map((entryPaths) => runWorker(entryPaths, cfg, workers)));
-    return results.flat();
   } finally {
     await Promise.all(workers.map((worker) => worker.terminate()));
   }

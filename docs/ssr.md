@@ -136,6 +136,7 @@ let result = await wcSsr('<app-hello></app-hello>', {
 | `openToken` | `string` | `'{['` | Token open delimiter |
 | `closeToken` | `string` | `']}'` | Token close delimiter |
 | `ssrOptions` | `Object` | `{}` | Options passed to `SSR.processHtml()` |
+| `strict` | `boolean` | `false` | Throw when a component import or the render fails. Otherwise a warning is logged and the HTML is returned without that component. Static builds always use strict mode |
 
 Calls with the same `imports` share one SSR session: components are imported once and reused until one of the imported files (or a file a barrel re-exports) changes. DOM globals such as `window` and `document` exist only while a render runs. Module-level state in components therefore persists across renders of the same session.
 

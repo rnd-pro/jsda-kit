@@ -86,7 +86,7 @@ describe('scaffold', () => {
     let readmePath = path.join(tmpDir, 'README.md');
     fs.writeFileSync(readmePath, 'MODIFIED', 'utf8');
     let { scaffold } = await import('../../cli/scaffold.js');
-    scaffold();
+    assert.throws(() => scaffold(), /Failed to scaffold project/);
     // degit doesn't overwrite by default unless --force is used
     assert.equal(fs.readFileSync(readmePath, 'utf8'), 'MODIFIED');
   });

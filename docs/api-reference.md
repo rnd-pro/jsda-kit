@@ -30,7 +30,7 @@ Consolidated index of all public APIs. Types are resolved from JSDoc in source f
 |--------|------|-------------|
 | `htmlMin` | `(html) → string` | HTML minification |
 | `cssMin` | `(css) → string` | CSS minification |
-| `build` | `() → Promise<void>` | SSG build pipeline |
+| `build` | `(options?: { pdf? }) → Promise<void>` | SSG build pipeline. Rejects with an error whose `failures` list the sources that did not build |
 | `findFiles` | `(dir, include, exclude) → string[]` | Recursive file discovery |
 | `getProjectStructure` | `(dir) → Object` | Directory structure analysis |
 | `getImportMap` | `() → string` | Import map HTML generation |
