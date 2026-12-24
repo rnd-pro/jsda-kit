@@ -41,7 +41,7 @@ let uri = b64Src(svgContent, 'image/svg+xml', true);
 
 ### `md2html(markdown)`
 
-Convert Markdown to HTML with syntax highlighting and heading IDs.
+Convert Markdown to HTML with syntax highlighting and heading IDs. An ID contains the text of the heading in any alphabet, without markup; accented Latin letters are dropped. Repeated headings get a number: `setup`, `setup-1`.
 
 ```js
 import { md2html } from 'jsda-kit';

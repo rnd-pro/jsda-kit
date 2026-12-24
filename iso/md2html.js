@@ -2,6 +2,7 @@ import { marked } from 'marked';
 import { markedHighlight } from 'marked-highlight';
 import hljs from 'highlight.js';
 import { addHeadingId } from './addHeadingId.js';
+import { escapeMarkup } from './escapeMarkup.js';
 
 const defaultExternalLinksConfig = {
   enabled: false,
@@ -18,18 +19,6 @@ marked.use(markedHighlight({
     return hljs.highlight(code, {language}).value;
   }
 }));
-
-/**
- * @param {String} value
- * @returns {String}
- */
-function escapeAttr(value) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
 
 /**
  * @param {String} href
@@ -60,8 +49,8 @@ function getMarkedOptions(options = {}) {
     if (!isExternalLink(token.href || '', externalLinks.exclude)) return html;
 
     let attrs = '';
-    if (externalLinks.target) attrs += ` target="${escapeAttr(externalLinks.target)}"`;
-    if (externalLinks.rel) attrs += ` rel="${escapeAttr(externalLinks.rel)}"`;
+    if (externalLinks.target) attrs += ` target="${escapeMarkup(externalLinks.target)}"`;
+    if (externalLinks.rel) attrs += ` rel="${escapeMarkup(externalLinks.rel)}"`;
 
     return html.replace(/^<a\b/, `<a${attrs}`);
   };

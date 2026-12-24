@@ -14,6 +14,8 @@ Commands exit with code 1 when they fail, and errors are printed to stderr. A bu
 
 Each failure shows the file, line, and source code when the location is known. Errors with the same cause are reported once, with the list of affected entries.
 
+A missing `static.sourceDir` is an error too, unless the project only copies files with `static.copy`.
+
 An error in `project.cfg.js` stops `serve`, `build`, and `ssg`. The defaults are used only when the file does not exist.
 
 ## Output

@@ -138,6 +138,13 @@ describe('buildSitemapXml', () => {
     assert.equal((xml.match(/<\/url>/g) || []).length, 3);
   });
 
+  it('should escape values', () => {
+    let xml = buildSitemapXml([
+      { loc: 'https://example.com/a&b/', lastmod: '2026-01-01' },
+    ]);
+    assert.ok(xml.includes('<loc>https://example.com/a&amp;b/</loc>'));
+  });
+
   it('should handle empty entries', () => {
     let xml = buildSitemapXml([]);
     assert.ok(xml.includes('<urlset'));

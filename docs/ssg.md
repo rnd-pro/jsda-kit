@@ -138,6 +138,26 @@ Each worker has its own module graph and SSR session, so parallel builds pay off
 - Module state is per worker. Values computed when a module loads, such as a build timestamp used for cache busting, can differ between pages built in different workers. Derive them from something stable, such as an environment variable set before the build or a content hash.
 - Workers receive the current configuration, including programmatic changes, except `dynamic`, which they load from `project.cfg.js`. Other settings must not contain functions.
 
+## Cleaning the Output
+
+By default, files of deleted or renamed pages stay in `outputDir`. Turn on `static.clean` to delete them after every successful build:
+
+```js
+export default {
+  static: {
+    clean: true,
+  },
+};
+```
+
+These files are kept:
+
+- files that the build or your page code wrote during this build;
+- PDFs of current `.pdf.js` entries, also when a regular build skips them;
+- dotfiles, so the folder can be a Git checkout.
+
+Everything else in `outputDir` is deleted, including files that you added there by hand. Put such files into a `copy-*` folder or a `static.copy` rule. The build stops before it writes anything when `outputDir` contains the project or its sources. `static.pdf.outputDir` is not cleaned.
+
 ## SSG Watcher
 
 For development, the watcher rebuilds on file changes and previews the output directory at `http://localhost:3001`. Open pages reload after every successful build:
@@ -279,7 +299,7 @@ let preserved = html`
 
 ## Sitemap Generation
 
-The build pipeline can automatically generate a `sitemap.xml` from the produced HTML pages.
+The build pipeline can automatically generate a `sitemap.xml` from the HTML pages of the current build, including copied ones. Pages left in the output directory by earlier builds are not listed. File and folder names are encoded to form valid URLs.
 
 ### Configuration
 

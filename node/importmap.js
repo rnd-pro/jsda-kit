@@ -4,6 +4,30 @@ import CFG from '../cfg/CFG.js';
 let packages = CFG.importmap.packageList;
 
 /**
+ * @returns {Object<string, string>} Empty without a package.json, for example when a tool runs in another folder
+ */
+function getDependencies() {
+  if (!fs.existsSync('./package.json')) return {};
+  return JSON.parse(fs.readFileSync('./package.json', 'utf8')).dependencies || {};
+}
+
+/**
+ * @param {String} specifier Package name, optionally with a path inside the package
+ * @returns {String}
+ */
+function getPackageName(specifier) {
+  return specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
+}
+
+/**
+ * @param {String} [version] Value from package.json
+ * @returns {String} Empty for local, Git, and other versions that a CDN cannot resolve
+ */
+function getVersionSuffix(version) {
+  return !version || /[:/\s]/.test(version) ? '' : '@' + version.replace('^', '');
+}
+
+/**
  * This function creates an HTML-chunk with importmap and preload links 
  * for the packages used as https-dependencies. The list of package name could be passed via
  * 'networkPackages' field in ./project.cfg.js file, placed in the project's root.
@@ -19,8 +43,8 @@ export function getImportMap(
   cdnSrcScheme = CFG.importmap.srcSchema,
 ) {
 
-  let hostPkg = JSON.parse(fs.readFileSync('./package.json').toString());
-  
+  let dependencies = getDependencies();
+
   let iMap = {
     imports: {},
   };
@@ -35,17 +59,9 @@ export function getImportMap(
   }
   
   pkgList.forEach((pkg) => {
-    let localPkgTop = '';
-    if (hostPkg?.dependencies) {
-      localPkgTop = Object.keys(hostPkg.dependencies).find((dep) => {
-        return pkg.includes(dep);
-      });
-    }
-    let version = useVersion ? (hostPkg?.dependencies?.[localPkgTop || pkg]?.replace('^', '@') || '') : '';
-    if (useVersion && !version.startsWith('@')) {
-      version = '@' + version;
-    }
-    iMap.imports[pkg] = getUrl(pkg.replace(localPkgTop, localPkgTop + version));
+    let name = getPackageName(pkg);
+    let version = useVersion ? getVersionSuffix(dependencies[name]) : '';
+    iMap.imports[pkg] = getUrl(name + version + pkg.slice(name.length));
   });
 
   let polyfills = /*html*/ `

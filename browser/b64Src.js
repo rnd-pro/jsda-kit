@@ -1,7 +1,7 @@
 /**
- * 
- * @param {String} path 
- * @param {String} mimeType 
+ * @param {String} path
+ * @param {String} mimeType
+ * @returns {Promise<String>} Data URL
  */
 export async function b64Src(path, mimeType) {
   let data = await (await fetch(path)).blob();
@@ -10,11 +10,11 @@ export async function b64Src(path, mimeType) {
   });
   let reader = new FileReader();
   return new Promise((resolve, reject) => {
-    reader.onloadend = () => {
-      resolve(`data:${mimeType};base64,${reader.result}`);
+    reader.onload = () => {
+      resolve(String(reader.result));
     };
     reader.onerror = () => {
-      reject();
+      reject(reader.error);
     };
     reader.readAsDataURL(file);
   });

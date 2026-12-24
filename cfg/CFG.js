@@ -50,6 +50,7 @@ const defaults = {
     exclude: [],
     copy: [],
     watch: [],
+    clean: false,
     workers: 0,
     pdf: {
       waitUntil: 'load',

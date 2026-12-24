@@ -314,25 +314,54 @@ describe('JSDA server responses', () => {
     assert.equal((await requestRawPath('/../package.json')).status, 404);
   });
 
-  it('reports a busy port in one message', async () => {
-    let blocker = net.createServer().listen(0, '127.0.0.1');
-    await once(blocker, 'listening');
-    let { port } = /** @type {net.AddressInfo} */ (blocker.address());
-    writeFixture(path.join(tmpRoot, 'project.cfg.js'), `export default { dynamic: { port: ${port} } };\n`);
+  it('serves fonts, text, and feeds, and keeps routes with such names', async () => {
+    writeFixture(path.join(srcDir, 'robots.txt'), 'User-agent: *');
+    writeFixture(path.join(srcDir, 'fonts/a.woff2'), Buffer.from([0, 255]));
+    writeFixture(path.join(srcDir, 'llms.txt.js'), `export default 'generated';\n`);
+    writeFixture(path.join(srcDir, 'feed.html.js'), `export default '<h1>feed</h1>';\n`);
+    writeFixture(path.join(srcDir, 'routes.js'), `export default { '/feed.xml/': '${relPath(srcDir)}/feed.html.js' };\n`);
+    CFG.dynamic.routes = relPath(path.join(srcDir, 'routes.js'));
+    await startServer();
 
-    let child = spawn(process.execPath, [SERVER_ENTRY], {
-      cwd: tmpRoot,
-      timeout: 5000,
-    });
-    let stderr = '';
-    child.stderr.on('data', (data) => {
-      stderr += data;
-    });
-    let [code] = await once(child, 'close');
-    blocker.close();
+    for (let [urlPath, status, type, body] of [
+      ['/robots.txt', 200, 'text/plain; charset=utf-8', 'User-agent: *'],
+      ['/llms.txt.js', 200, 'text/plain; charset=utf-8', 'generated'],
+      ['/fonts/a.woff2', 200, 'font/woff2', null],
+      ['/feed.xml', 200, 'text/html; charset=utf-8', '<h1>feed</h1>'],
+      ['/missing.xml', 404, 'text/plain; charset=utf-8', '404'],
+    ]) {
+      let response = await fetch(baseUrl + urlPath);
+      assert.equal(response.status, status, String(urlPath));
+      assert.equal(response.headers.get('content-type'), type);
+      let text = await response.text();
+      if (body) assert.equal(text, body);
+    }
+  });
 
-    assert.equal(code, 1);
-    assert.match(stderr, new RegExp(`Port ${port} is already in use`));
-    assert.doesNotMatch(stderr, /\n\s+at /);
+  it('reports a busy port in one message, also when it is busy on another address', async () => {
+    for (let blockerHost of [
+      '127.0.0.1',
+      undefined,
+    ]) {
+      let blocker = net.createServer().listen(0, blockerHost);
+      await once(blocker, 'listening');
+      let { port } = /** @type {net.AddressInfo} */ (blocker.address());
+      writeFixture(path.join(tmpRoot, 'project.cfg.js'), `export default { dynamic: { port: ${port} } };\n`);
+
+      let child = spawn(process.execPath, [SERVER_ENTRY], {
+        cwd: tmpRoot,
+        timeout: 5000,
+      });
+      let stderr = '';
+      child.stderr.on('data', (data) => {
+        stderr += data;
+      });
+      let [code] = await once(child, 'close');
+      blocker.close();
+
+      assert.equal(code, 1);
+      assert.match(stderr, new RegExp(`Port ${port} is already in use`));
+      assert.doesNotMatch(stderr, /\n\s+at /);
+    }
   });
 });

@@ -165,11 +165,15 @@ export class BuildReport {
 
   /**
    * @param {Map<String, OutputFile>} outputs
+   * @param {Number} deletedCount Files of earlier builds
    */
-  printOutputs(outputs) {
+  printOutputs(outputs, deletedCount) {
     if (!CFG.log) return;
     let files = [...outputs.values()];
     let total = `${countFiles(files.length)}, ${formatSize(sumSizes(files))} in ${paint('bold', formatTime(this.duration))}`;
+    if (deletedCount) {
+      total += `, ${countFiles(deletedCount)} of earlier builds deleted`;
+    }
     if (this.#changedPath) {
       console.log(tagLine('DONE', 'green', `${this.#changedPath} > ${total}`));
       return;

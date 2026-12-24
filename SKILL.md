@@ -99,6 +99,7 @@ Response caching is enabled by default and keyed by the request URL, including i
 - Use `static.exclude` or `exclude-*` folders to skip source content. Explicit `static.copy` rules are not filtered by `static.exclude`.
 - PDF entries default-export HTML from `.pdf.js` files and must match `static.entryPatterns`. Install the optional `puppeteer` dependency and use `jsda build-pdf` or `jsda ssg-pdf`; ordinary builds skip PDFs. Configure defaults under `static.pdf` and per-entry overrides with `pdfOptions`.
 - `jsda ssg` rebuilds on changes in `static.sourceDir`, `project.cfg.js`, `ssr.imports` folders, and `static.copy` sources. Add other folders that entries import from to `static.watch`. The preview adds its live reload script only to served pages, so check the files in the output directory for the real markup.
+- Files of deleted pages stay in the output directory unless `static.clean` is on. It deletes everything there that the current build did not write, except dotfiles.
 - For large sites, `static.workers` builds regular entries in worker threads. Module state is per worker, so values computed at module load (such as build timestamps) can differ between pages; see the SSG guide before enabling it.
 - Enable generated sitemaps with `sitemap.enabled` and a `sitemap.baseUrl`. Use the SSG guide for exclusions and URL normalization.
 - Configure CDN package mappings under `importmap`; `getImportMap()` from `jsda-kit/node` returns markup to include in a page.

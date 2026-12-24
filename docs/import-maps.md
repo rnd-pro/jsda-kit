@@ -23,12 +23,14 @@ For the configuration above, `getImportMap()` generates:
 <script type="importmap">
 {
   "imports": {
-    "@symbiotejs/symbiote": "https://cdn.jsdelivr.net/npm/@symbiotejs/symbiote/+esm",
-    "lodash-es": "https://cdn.jsdelivr.net/npm/lodash-es/+esm"
+    "@symbiotejs/symbiote": "https://cdn.jsdelivr.net/npm/@symbiotejs/symbiote@3.13.0/+esm",
+    "lodash-es": "https://cdn.jsdelivr.net/npm/lodash-es@4.17.21/+esm"
   }
 }
 </script>
 ```
+
+Versions come from `dependencies` in the `package.json` of the project. Packages that are not listed there, and local or Git dependencies, get a URL without a version.
 
 ## CDN Schemas
 

@@ -18,6 +18,44 @@ describe('md2html', () => {
     assert.match(result, /id="my-section"/);
   });
 
+  it('should keep the IDs that Latin headings without markup already have', async () => {
+    let getOldId = (text) => text.toLowerCase().replace(/\s+/g, '-').replace(/[^\w\-]/g, '').replace(/^-/, '');
+    for (let heading of [
+      'AI-Ready: v1.8 (new)',
+      '¿Por qué JavaScript?',
+      'Ejecución universal',
+      'Cafe\u0301 über x²',
+      '🛠️ Tools 1️⃣',
+      'snake_case 100%',
+    ]) {
+      assert.ok((await md2html(`## ${heading}`)).startsWith(`<h2 id="${getOldId(heading)}">`), heading);
+    }
+  });
+
+  it('should add heading IDs in other languages and without markup', async () => {
+    for (let [heading, id] of Object.entries({
+      'Привет, мир': 'привет-мир',
+      '日本語 の見出し': '日本語-の見出し',
+      'Use `code` build': 'use-code-build',
+      '[Link](https://example.com)': 'link',
+      'Почему JavaScript?': 'почему-javascript',
+      'Tom & Jerry': 'tom-amp-jerry',
+    })) {
+      assert.ok((await md2html(`## ${heading}`)).startsWith(`<h2 id="${id}">`), heading);
+    }
+    assert.match(await md2html('## !!!'), /^<h2>!!!<\/h2>/);
+  });
+
+  it('should keep heading IDs unique without changing the ID of another heading', async () => {
+    let html = await md2html(['Setup', 'Setup', 'Setup 1', 'Setup'].map((heading) => `## ${heading}`).join('\n\n'));
+    assert.deepEqual([...html.matchAll(/id="(.*?)"/g)].map(([, id]) => id), [
+      'setup',
+      'setup-2',
+      'setup-1',
+      'setup-3',
+    ]);
+  });
+
   it('should highlight code blocks', async () => {
     let result = await md2html('```js\nlet x = 1;\n```');
     assert.match(result, /hljs/);

@@ -107,6 +107,7 @@ export default {
 | `port` | `number` | `3001` | Port of the [SSG preview](./ssg.md#preview); the next free one is used when it is busy |
 | `host` | `string` | `'127.0.0.1'` | Network address of the SSG preview |
 | `watch` | `string[]` | `[]` | Extra files or folders whose changes trigger an [SSG watcher](./ssg.md#ssg-watcher) rebuild |
+| `clean` | `boolean` | `false` | [Delete files of earlier builds](./ssg.md#cleaning-the-output) after a successful build |
 | `workers` | `number` | `0` | Worker threads for [parallel builds](./ssg.md#parallel-builds); `0` or `1` builds in the main thread |
 | `pdf.waitUntil` | `string \| string[]` | `'load'` | Puppeteer `page.setContent()` wait condition for PDF rendering |
 | `pdf.outputDir` | `string` | `''` | Optional alternate destination for generated PDFs |
@@ -161,7 +162,7 @@ Individual JSDA endpoints can also export `ssrImports` for page-specific compone
 | `js` | `boolean` | `true` | Minify JavaScript bundles |
 | `css` | `boolean` | `true` | Minify CSS output |
 | `html` | `boolean` | `true` | Minify HTML output |
-| `svg` | `boolean` | `true` | Minify SVG output |
+| `svg` | `boolean` | `true` | Remove comments and spaces between tags from SVG output |
 | `exclude` | `string[]` | `[]` | File path substrings to exclude from minification |
 
 ### `bundle`

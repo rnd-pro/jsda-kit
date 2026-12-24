@@ -1,47 +1,17 @@
 import fs from 'fs';
 import http from 'http';
-import net from 'net';
 import path from 'path';
-import { once } from 'events';
 import { pipeline } from 'stream';
 import { Log } from '../node/Log.js';
 import { LiveReload } from './LiveReload.js';
 import MIME_TYPES from './MIME_TYPES.js';
 import { getContentType } from './contentType.js';
 import { getServerUrl } from './getServerUrl.js';
+import { isPortBusy } from './isPortBusy.js';
 import { logRequest } from './requestLog.js';
 import { decodePath, isDirectory, isFile, resolveRequestPath } from './resolveRequestPath.js';
 
 const LAST_PORT = 65535;
-
-/** @type {Object<string, string>} */
-const PREVIEW_TYPES = {
-  ...MIME_TYPES,
-  avif: 'image/avif',
-  md: 'text/markdown',
-  txt: 'text/plain',
-  webmanifest: 'application/manifest+json',
-  woff: 'font/woff',
-  woff2: 'font/woff2',
-  xml: 'application/xml',
-};
-
-/**
- * macOS lets two servers share a port on different addresses. Then `localhost` can open the other one.
- * @param {Number} port
- * @returns {Promise<Boolean>}
- */
-async function isPortBusy(port) {
-  let socket = net.connect(port, 'localhost');
-  try {
-    await once(socket, 'connect');
-    return true;
-  } catch {
-    return false;
-  } finally {
-    socket.destroy();
-  }
-}
 
 /**
  * Finds the file the way static hostings do: `index.html` for folders and `about.html` for `/about`.
@@ -136,7 +106,7 @@ export function createPreviewServer({ root, host, port }) {
    */
   let sendOutput = (req, res, filePath) => {
     let extension = path.extname(filePath).slice(1).toLowerCase();
-    res.setHeader('Content-Type', getContentType(PREVIEW_TYPES[extension] || 'application/octet-stream'));
+    res.setHeader('Content-Type', getContentType(MIME_TYPES[extension] || 'application/octet-stream'));
     if (extension === 'html' && isPageRequest(req)) {
       res.end(fs.readFileSync(filePath, 'utf8') + liveReload.scriptTag);
       return;

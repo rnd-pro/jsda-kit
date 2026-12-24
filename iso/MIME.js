@@ -6,12 +6,17 @@ export const MIME_MAP = {
   js: 'text/javascript',
   mjs: 'text/javascript',
   json: 'application/json',
+  webmanifest: 'application/manifest+json',
   css: 'text/css',
+  txt: 'text/plain',
+  md: 'text/markdown',
+  xml: 'application/xml',
   png: 'image/png',
   gif: 'image/gif',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   webp: 'image/webp',
+  avif: 'image/avif',
   webm: 'video/webm',
   mp4: 'video/mp4',
   wav: 'audio/wav',
@@ -25,6 +30,10 @@ export const MIME_MAP = {
   '7z': 'application/x-7z-compressed',
   gz: 'application/gzip',
   wasm: 'application/wasm',
+  woff: 'font/woff',
+  woff2: 'font/woff2',
+  ttf: 'font/ttf',
+  otf: 'font/otf',
 };
 
 export default MIME_MAP;

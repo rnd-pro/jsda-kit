@@ -7,8 +7,9 @@ import { checkDirExists } from './checkDirExists.js';
 import { findFiles } from './findFiles.js';
 import esbuild from 'esbuild';
 import { minifyTemplates } from 'esbuild-minify-templates';
-import { htmlMin } from './htmlMin.js';
-import { cssMin } from './cssMin.js';
+import MIME_MAP from '../iso/MIME.js';
+import { minifyAsset } from './minifyAsset.js';
+import { deleteStaleFiles, readEarlierFiles } from './cleanOutput.js';
 import { wcSsr, closeSsrSession } from './wcSsr.js';
 import { withProjectStructureCache } from './getProjectStructure.js';
 import { getJsdaOutput } from './getJsdaOutput.js';
@@ -146,6 +147,11 @@ function outputType(outPath) {
  * @returns {String[]}
  */
 function getStaticEntries() {
+  if (!fs.existsSync(CFG.static.sourceDir)) {
+    // A project can only copy files.
+    if (CFG.static.copy?.length) return [];
+    throw new Error('Source folder not found: ' + CFG.static.sourceDir);
+  }
   return (findFiles(CFG.static.sourceDir, ['.js'], []) || [])
     .filter((filePath) => !isStaticExcluded(filePath))
     .filter(isStaticEntry);
@@ -234,14 +240,9 @@ async function processEntry(entryPath, outputs, options = {}) {
         strict: true,
       });
     }
-    if (type === 'html' && isMinifyEnabled(CFG, 'html', [entryPath, outPath])) {
-      indexSrc = htmlMin(String(indexSrc)).toString();
-    }
   }
 
-  if (type === 'css' && isMinifyEnabled(CFG, 'css', [entryPath, outPath])) {
-    indexSrc = cssMin(String(indexSrc));
-  }
+  indexSrc = minifyAsset(indexSrc, MIME_MAP[type], [entryPath, outPath]);
 
   if (type === 'pdf') {
     indexSrc = await htmlToPdf(String(indexSrc), endpointPdfOptions);
@@ -307,7 +308,7 @@ export async function buildEntries(entryPaths, onEntryDone) {
  * @param {BuildResult} result
  */
 async function writeSitemap({ outputs }) {
-  let sitemap = await generateSitemap();
+  let sitemap = await generateSitemap([...outputs.keys()]);
   if (sitemap) {
     outputs.set(fmtPath(sitemap.outPath), {
       size: sitemap.size,
@@ -357,6 +358,7 @@ async function runBuild(options, result, report) {
  */
 export async function build(options = {}) {
   assertConfig();
+  let earlierFiles = readEarlierFiles();
   let result = createBuildResult();
   let report = new BuildReport();
   try {
@@ -372,7 +374,15 @@ export async function build(options = {}) {
       duration: report.duration,
     });
   }
-  report.printOutputs(result.outputs);
+  let deletedCount = 0;
+  if (earlierFiles.size) {
+    // Regular builds skip PDF entries, but their files are still current.
+    let pdfPaths = getStaticEntries().filter(isPdfEntry).map((entryPath) => getOutputPath(entryPath, {
+      pdf: true,
+    }));
+    deletedCount = deleteStaleFiles(earlierFiles, [...result.outputs.keys(), ...pdfPaths]);
+  }
+  report.printOutputs(result.outputs, deletedCount);
 }
 
 export {

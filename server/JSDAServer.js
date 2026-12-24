@@ -1,11 +1,10 @@
 import http from 'http';
 import fs from 'fs';
 import { pathToFileURL } from 'url';
-import CFG, { configError, getSsrImports, getSsrNonce, isMinifyEnabled } from '../cfg/CFG.js';
+import CFG, { configError, getSsrImports, getSsrNonce } from '../cfg/CFG.js';
 import MIME_TYPES from './MIME_TYPES.js';
 import { jsBuild, cssBuild } from './build-asset.js';
-import { htmlMin } from '../node/htmlMin.js';
-import { cssMin } from '../node/cssMin.js';
+import { minifyAsset } from '../node/minifyAsset.js';
 import pth from '../node/pth.js';
 import { Log } from '../node/Log.js';
 import { applyData } from '../iso/applyData.js';
@@ -106,7 +105,7 @@ async function processHtmlPipeline(jsdaMdl, routeKey, reqUrl, reqHeaders) {
   let nonce = getSsrNonce(CFG);
   let ssrOptions = nonce ? { nonce } : {};
   html = await wcSsr(html, { imports, ssrOptions });
-  return isMinifyEnabled(CFG, 'html', [reqUrl, routeKey]) ? htmlMin(html) : html;
+  return minifyAsset(html, 'text/html', [reqUrl, routeKey]);
 }
 
 /**
@@ -160,13 +159,9 @@ async function handleRequest(req, res) {
   let fileName = getFileName(urlPath);
   let isAssetRequest = Object.keys(MIME_TYPES).some((ext) => fileName.includes('.' + ext));
 
-  if (isAssetRequest) {
-    let filePath = resolveRequestPath(urlPath, CFG.dynamic.baseDir);
-    if (!filePath || !isFile(filePath)) {
-      respond('text/plain', '404', 'missing', 404);
-      return;
-    }
+  let filePath = isAssetRequest ? resolveRequestPath(urlPath, CFG.dynamic.baseDir) : null;
 
+  if (filePath && isFile(filePath)) {
     if (fileName === 'index.js') {
       // Handle JS bundles:
       try {
@@ -199,10 +194,7 @@ async function handleRequest(req, res) {
         } else {
           let fileTxt = await getJsdaOutput(jsdaMdl);
           if (typeof fileTxt === 'string') {
-            if (mimeType === 'text/css' && isMinifyEnabled(CFG, 'css', [req.url, filePath])) {
-              fileTxt = cssMin(fileTxt);
-            }
-            respond(mimeType, fileTxt, 'built');
+            respond(mimeType, minifyAsset(fileTxt, mimeType, [req.url, filePath]), 'built');
           } else {
             Log.err('JSDA IMPORT ERROR: ', req.url + ' > ' + filePath);
             respond('text/plain', 'JSDA IMPORT ERROR', 'failed', 500);
@@ -222,21 +214,14 @@ async function handleRequest(req, res) {
       respond(mimeType, fileContent, 'file');
       return;
     }
-    let fileTxt = fileContent.toString();
-    if (mimeType === 'text/html' && isMinifyEnabled(CFG, 'html', [req.url, filePath])) {
-      fileTxt = htmlMin(fileTxt);
-    }
-    if (mimeType === 'text/css' && isMinifyEnabled(CFG, 'css', [req.url, filePath])) {
-      fileTxt = cssMin(fileTxt);
-    }
-    respond(mimeType, fileTxt, 'file');
+    respond(mimeType, minifyAsset(fileContent.toString(), mimeType, [req.url, filePath]), 'file');
     return;
   }
 
-  // Process pre-defined server routes:
+  // Process pre-defined server routes. Their names can look like files, for example `/feed.xml/`:
   let reqPath = req.url.split('?')[0];
   reqPath.endsWith('/') || (reqPath += '/');
-  let serverRoutes = await getRoutes();
+  let serverRoutes = isAssetRequest && !isFile(CFG.dynamic.routes) ? {} : await getRoutes();
   if (serverRoutes[reqPath]) {
     try {
       let routeKey = (await CFG.dynamic.getRouteFn(req.url, req.headers)) || reqPath;
