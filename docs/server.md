@@ -75,7 +75,7 @@ With `dynamic.cache.inMemory: false`, a module is re-imported only after its fil
 
 Files in `baseDir` (default: `./src/`) are served directly with proper MIME types. Requests for paths outside `baseDir`, dotfiles (except the `.well-known` folder), and folders return 404. Everything else in `baseDir` is public, so keep secrets outside it.
 
-`GET` and `HEAD` are supported. Other methods return 405.
+`GET` and `HEAD` are supported. Other methods return 405, unless [`getResponseFn`](#custom-responses) answers them.
 
 JavaScript files named `index.js` are bundled by esbuild on-the-fly with tagged template minification.
 
@@ -110,6 +110,35 @@ export default {
   },
 };
 ```
+
+## Custom Responses
+
+`getResponseFn` answers a request itself, for example to save data, sign a visitor in or redirect. It gets a standard [`Request`](https://developer.mozilla.org/en-US/docs/Web/API/Request) and returns a [`Response`](https://developer.mozilla.org/en-US/docs/Web/API/Response), or nothing to continue with files and routes:
+
+```js
+export default {
+  dynamic: {
+    getResponseFn: async (request) => {
+      let { pathname } = new URL(request.url);
+      if (pathname !== '/api/notes/') {
+        return;
+      }
+      if (request.method === 'PUT') {
+        await saveNotes(await request.json());
+        return new Response(null, {
+          status: 204,
+        });
+      }
+      return Response.json(await readNotes());
+    },
+  },
+};
+```
+
+- It runs first for every request and method, so its responses are never cached.
+- The server does not check who sends a request. Before changing data, check the visitor's login and compare the host of the `Origin` header with the host of `request.url`, so that other sites cannot send requests for the visitor.
+- `request.url` always starts with `http://`, also behind an HTTPS proxy.
+- A body larger than `maxBodySize` (1 MiB by default) gets 413, and the function is not called.
 
 ## Response Caching
 

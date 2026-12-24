@@ -38,6 +38,8 @@ const defaults = {
     },
     getDataFn: async () => { return {} },
     getRouteFn: async () => '',
+    getResponseFn: null,
+    maxBodySize: 1048576,
     baseDir: './src/',
   },
 

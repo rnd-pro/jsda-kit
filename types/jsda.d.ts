@@ -12,6 +12,10 @@ declare type JSDA_CFG = {
     baseDir: string;
     getRouteFn?: (url: string, headers: import('http').IncomingHttpHeaders) => Promise<string>;
     getDataFn?: (route: string, url: string, headers: import('http').IncomingHttpHeaders) => Promise<{ [key: string]: string }>;
+    /** Answers a request itself, before routes, files and the cache. Returns nothing to continue as usual. */
+    getResponseFn?: ((request: Request) => Response | void | Promise<Response | void>) | null;
+    /** Largest request body for `getResponseFn` in bytes. Larger requests get 413. */
+    maxBodySize: number;
   }>;
 
   static?: Partial<{

@@ -94,6 +94,8 @@ export default {
 | `baseDir` | `string` | `'./src/'` | Base directory for static file serving |
 | `getRouteFn` | `Function` | `async () => ''` | Custom route resolution function |
 | `getDataFn` | `Function` | `async () => {}` | Custom data provider for route templates |
+| `getResponseFn` | `Function` | `null` | Answers requests itself, for example to save data; see [Custom Responses](./server.md#custom-responses) |
+| `maxBodySize` | `number` | `1048576` | Largest request body for `getResponseFn` in bytes |
 
 ### `static`
 

@@ -20,7 +20,7 @@ An error in `project.cfg.js` stops `serve`, `build`, and `ssg`. The defaults are
 
 ## Output
 
-A build lists its files by type and size. Above 30 files it shows totals per type and the largest files; use `--verbose` for the full list. `ssg` reports each rebuild in one line. `serve` logs the status, URL, time, and how each response was made: `rendered`, `built`, `bundled`, `file`, `cached`, `missing`, `rejected`, or `failed`.
+A build lists its files by type and size. Above 30 files it shows totals per type and the largest files; use `--verbose` for the full list. `ssg` reports each rebuild in one line. `serve` logs the status, URL, time, and how each response was made: `rendered`, `built`, `bundled`, `file`, `cached`, `answered`, `missing`, `rejected`, or `failed`.
 
 Colors, bars, and the progress line appear only in terminals that support them. Pipes and CI logs get plain text. `NO_COLOR` turns styles off, `FORCE_COLOR` turns colors on.
 

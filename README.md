@@ -99,7 +99,7 @@ JSDA-Kit is not an opinionated vector database or embedding engine. It provides 
 
 ### JSDA Server
 - **Route-based SSR pipeline** -- `Request → Route Lookup → Data Injection → SSR → Minification → Response`; define routes as a simple JS object mapping paths to `.html.js` modules
-- **Custom data and route hooks** -- `getDataFn(route, url, headers)` injects data into templates, `getRouteFn(url, headers)` enables dynamic route resolution (i18n, A/B testing)
+- **Custom data and route hooks** -- `getDataFn(route, url, headers)` injects data into templates, `getRouteFn(url, headers)` enables dynamic route resolution (i18n, A/B testing), `getResponseFn(request)` answers requests itself with a standard `Response` (saving data, sign-in, redirects)
 - **In-memory response caching** -- enabled by default with URL-level granularity and per-path excludes
 
 ### Configuration & DX

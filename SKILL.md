@@ -91,6 +91,8 @@ Dynamic HTML modules must default-export strings. Supply request-specific values
 
 `applyData()` performs literal token replacement without HTML escaping. Escape untrusted values before inserting them into HTML. Use `dynamic.getRouteFn(url, headers)` for custom route selection.
 
+Use `dynamic.getResponseFn(request)` for requests that a page cannot answer, such as saving data. It gets a standard `Request` and returns a `Response`, or nothing to continue as usual. It runs before routes, files and the cache. The server does not check the visitor's login or the `Origin` header, so do it there before changing data.
+
 Response caching is enabled by default and keyed by the request URL, including its query string. For request-specific or personalized responses, configure caching explicitly; `dynamic.cache.inMemory: false` disables it. The default static serving directory is `dynamic.baseDir: './src/'`.
 
 ## Other output and APIs

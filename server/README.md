@@ -47,7 +47,7 @@ export default {
 
 ## Detailed Documentation
 
-- [Server docs](../docs/server.md) — routes, caching, custom data/route functions
+- [Server docs](../docs/server.md) — routes, caching, custom data, route and response functions
 - [SSR docs](../docs/ssr.md) — Symbiote.js SSR integration
 - [Configuration](../docs/configuration.md) — all config options
 

@@ -16,6 +16,7 @@ import { logRequest } from './requestLog.js';
 import { decodePath, isFile, resolveRequestPath } from './resolveRequestPath.js';
 import { getContentType, isTextMime } from './contentType.js';
 import { getServerUrl } from './getServerUrl.js';
+import { createRequest, sendResponse } from './appResponse.js';
 
 const NOT_FOUND_ROUTE = '/404/';
 
@@ -145,6 +146,22 @@ async function handleRequest(req, res) {
     res.end(content);
     logRequest(req, code, note, performance.now() - startTime);
   };
+
+  // `OPTIONS *` has no path, and the standard Request does not support TRACE:
+  if (CFG.dynamic.getResponseFn && req.url.startsWith('/') && req.method !== 'TRACE') {
+    let { request, code, message } = await createRequest(req, CFG.dynamic.maxBodySize);
+    if (!request) {
+      res.setHeader('Connection', 'close');
+      respond('text/plain', message, 'rejected', code);
+      return;
+    }
+    let response = await CFG.dynamic.getResponseFn(request);
+    if (response) {
+      await sendResponse(res, response);
+      logRequest(req, response.status, 'answered', performance.now() - startTime);
+      return;
+    }
+  }
 
   if (req.method === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Origin', '*');
