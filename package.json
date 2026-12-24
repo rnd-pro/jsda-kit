@@ -27,7 +27,7 @@
   "main": "iso/index.js",
   "exports": {
     ".": {
-      "types": "./types/jsda.d.ts",
+      "types": "./types/index.d.ts",
       "default": "./iso/index.js"
     },
     "./server": "./server/index.js",
@@ -39,12 +39,23 @@
   "bin": {
     "jsda": "./cli/index.js"
   },
+  "files": [
+    "browser",
+    "cfg",
+    "cli",
+    "docs",
+    "iso",
+    "node",
+    "server",
+    "types",
+    "SKILL.md"
+  ],
   "engines": {
     "node": ">=22.15.0"
   },
   "scripts": {
     "jsda-ssg": "node ./node/watch.js",
-    "jsda-serve": "node ./server/index.js",
+    "jsda-serve": "node ./server/start.js",
     "test": "node --test test/node/**/*.test.js test/iso/**/*.test.js test/server/**/*.test.js && npx playwright test",
     "test:unit": "node --test test/node/**/*.test.js test/iso/**/*.test.js",
     "test:server": "node --test test/server/**/*.test.js",
@@ -74,5 +85,5 @@
   "devDependencies": {
     "@playwright/test": "^1.52.0"
   },
-  "types": "./types/jsda.d.ts"
+  "types": "./types/index.d.ts"
 }

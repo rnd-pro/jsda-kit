@@ -1,4 +1,5 @@
-import { htmlMin, applyData } from './index.js';
+import { applyData } from './applyData.js';
+import { htmlMin } from '../node/htmlMin.js';
 
 /**
  * 

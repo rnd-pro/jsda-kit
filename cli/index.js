@@ -22,7 +22,7 @@ const CMD_MAP = {
   },
 
   serve: async () => {
-    await import('../server/index.js');
+    await import('../server/start.js');
   },
 
   build: async () => {

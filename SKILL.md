@@ -103,7 +103,7 @@ Response caching is enabled by default and keyed by the request URL, including i
 - For large sites, `static.workers` builds regular entries in worker threads. Module state is per worker, so values computed at module load (such as build timestamps) can differ between pages; see the SSG guide before enabling it.
 - Enable generated sitemaps with `sitemap.enabled` and a `sitemap.baseUrl`. Use the SSG guide for exclusions and URL normalization.
 - Configure CDN package mappings under `importmap`; `getImportMap()` from `jsda-kit/node` returns markup to include in a page.
-- Use `jsda-kit/node` for build and SSR APIs, `jsda-kit/browser` for browser utilities, and `jsda-kit/cfg` for resolved configuration. Check the installed entry modules for individual helper exports.
+- Use `jsda-kit` for text helpers in Node.js, `jsda-kit/node` for build and SSR APIs, `jsda-kit/server` for `createServer`, `jsda-kit/browser` for browser utilities, and `jsda-kit/cfg` for resolved configuration. In browser code, import text helpers from their own files, such as `jsda-kit/iso/getHash.js`. Check the installed entry modules for individual helper exports.
 
 ## Verify the result
 

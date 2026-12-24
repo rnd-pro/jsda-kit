@@ -18,7 +18,7 @@ let server;
 let baseUrl;
 
 const REQUEST_TIMEOUT_MS = 2000;
-const SERVER_ENTRY = fileURLToPath(new URL('../../server/index.js', import.meta.url));
+const SERVER_ENTRY = fileURLToPath(new URL('../../server/start.js', import.meta.url));
 
 /**
  * @param {String} filePath

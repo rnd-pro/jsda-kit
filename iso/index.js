@@ -1,5 +1,10 @@
 export { applyData } from './applyData.js';
+export { getHash } from './getHash.js';
+export { b64Src } from './b64Src.js';
+export { md2html } from './md2html.js';
+export { MIME_MAP } from './MIME.js';
+export { addHeadingId } from './addHeadingId.js';
+export { fromUrl } from './fromUrl.js';
+export { buildHtml } from './buildHtml.js';
 export { htmlMin } from '../node/htmlMin.js';
 export { cssMin } from '../node/cssMin.js';
-export { buildHtml } from './buildHtml.js';
-export { fromUrl } from './fromUrl.js';

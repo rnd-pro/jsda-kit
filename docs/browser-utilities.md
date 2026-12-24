@@ -4,6 +4,16 @@ Isomorphic and browser-specific utilities available from `jsda-kit` and `jsda-ki
 
 ## Isomorphic Utilities (`jsda-kit`)
 
+In Node.js, including JSDA modules, import these helpers from `jsda-kit`. That entry also loads the Node.js minifiers, so in browser code import each helper from its own file:
+
+```js
+import { applyData } from 'jsda-kit/iso/applyData.js';
+import { getHash } from 'jsda-kit/iso/getHash.js';
+import { b64Src } from 'jsda-kit/iso/b64Src.js';
+import { md2html } from 'jsda-kit/iso/md2html.js';
+import { MIME_MAP } from 'jsda-kit/iso/MIME.js';
+```
+
 ### `applyData(html, data, open?, close?)`
 
 Replace template tokens in a string.
@@ -20,7 +30,7 @@ applyData('Hello, {{name}}!', { name: 'World' }, '{{', '}}');
 
 ### `getHash(str)`
 
-Generate a SHA-1 hex hash of a string. Works in both Node.js and browser.
+Generate a SHA-1 hex hash of a string. In the browser it needs a secure page: HTTPS or `localhost`.
 
 ```js
 import { getHash } from 'jsda-kit';
@@ -62,25 +72,34 @@ MIME_MAP.js    // → 'text/javascript'
 
 ## Browser Utilities (`jsda-kit/browser`)
 
-### `IDB` — IndexedDB Wrapper
+### `IDB`: IndexedDB Wrapper
 
-Simple key-value store using IndexedDB.
+Simple key-value store using IndexedDB. `IDB.open(dbName?, storeName?)` returns the same store object for the same names.
 
 ```js
 import { IDB } from 'jsda-kit/browser';
 
-let db = new IDB('myApp', 'store');
-await db.set('key', { data: 'value' });
-let val = await db.get('key');
+let db = IDB.open('my-app');
+let subscription = db.subscribe('key', (value) => {
+  console.log(value);
+});
+
+await db.write('key', { data: 'value' });
+let value = await db.read('key'); // null when there is no such key
+let all = await db.getAll();
 await db.delete('key');
+
+subscription.remove();
 ```
 
-### `cssLib` — CSS Library Loader
+Subscribers are also called when another tab of the same site changes the key.
 
-Load CSS files dynamically.
+### `b64Src(url, mimeType)`
+
+Load a file and return it as a base64 data URI. The helper with the same name in `jsda-kit` converts a string instead.
 
 ```js
-import { cssLib } from 'jsda-kit/browser';
+import { b64Src } from 'jsda-kit/browser';
 
-cssLib('https://cdn.example.com/styles.css');
+let uri = await b64Src('/logo.png', 'image/png');
 ```
