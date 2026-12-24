@@ -338,6 +338,38 @@ describe('JSDA server responses', () => {
     }
   });
 
+  it('shows the 404 page of the project with the 404 status', async () => {
+    writeFixture(path.join(srcDir, 'home.html.js'), `export default '<h1>home</h1>';\n`);
+    writeFixture(path.join(srcDir, '404.html.js'), `export default '<h1>not found: {[route]}</h1>';\n`);
+    writeFixture(path.join(srcDir, 'routes.js'), `export default {
+      '/': '${relPath(srcDir)}/home.html.js',
+      '/closed/': '${relPath(srcDir)}/home.html.js',
+      '/404/': '${relPath(srcDir)}/404.html.js',
+    };\n`);
+    CFG.dynamic.routes = relPath(path.join(srcDir, 'routes.js'));
+    CFG.dynamic.getRouteFn = async (url) => url.startsWith('/closed') ? '/404/' : '';
+    CFG.dynamic.getDataFn = async (route) => ({
+      route,
+    });
+    await startServer();
+
+    let page = '<h1>not found: /404/</h1>';
+    for (let [urlPath, status, type, body] of [
+      ['/', 200, 'text/html; charset=utf-8', '<h1>home</h1>'],
+      ['/unknown', 404, 'text/html; charset=utf-8', page],
+      ['/unknown/page/?a=1', 404, 'text/html; charset=utf-8', page],
+      ['/closed/', 404, 'text/html; charset=utf-8', page],
+      ['/closed/', 404, 'text/html; charset=utf-8', page],
+      ['/404/', 404, 'text/html; charset=utf-8', page],
+      ['/missing.js', 404, 'text/plain; charset=utf-8', '404'],
+    ]) {
+      let response = await fetch(baseUrl + urlPath);
+      assert.equal(response.status, status, String(urlPath));
+      assert.equal(response.headers.get('content-type'), type, String(urlPath));
+      assert.equal(await response.text(), body, String(urlPath));
+    }
+  });
+
   it('reports a busy port in one message, also when it is busy on another address', async () => {
     for (let blockerHost of [
       '127.0.0.1',

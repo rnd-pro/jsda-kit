@@ -16,6 +16,8 @@ import { decodePath, isFile, resolveRequestPath } from './resolveRequestPath.js'
 import { getContentType, isTextMime } from './contentType.js';
 import { getServerUrl } from './getServerUrl.js';
 
+const NOT_FOUND_ROUTE = '/404/';
+
 /** @type {Object<string, {type: string, content: string | Buffer}>} */
 const cache = Object.create(null);
 
@@ -222,12 +224,19 @@ async function handleRequest(req, res) {
   let reqPath = req.url.split('?')[0];
   reqPath.endsWith('/') || (reqPath += '/');
   let serverRoutes = isAssetRequest && !isFile(CFG.dynamic.routes) ? {} : await getRoutes();
-  if (serverRoutes[reqPath]) {
+  let isKnownRoute = !!serverRoutes[reqPath];
+  if (isKnownRoute || (!isAssetRequest && serverRoutes[NOT_FOUND_ROUTE])) {
     try {
-      let routeKey = (await CFG.dynamic.getRouteFn(req.url, req.headers)) || reqPath;
+      let routeKey = isKnownRoute
+        ? (await CFG.dynamic.getRouteFn(req.url, req.headers)) || reqPath
+        : NOT_FOUND_ROUTE;
       let routeMdl = await import(getModuleUrl(serverRoutes[routeKey]));
       let html = await processHtmlPipeline(routeMdl, routeKey, req.url, req.headers);
-      respond('text/html', html, 'rendered');
+      if (routeKey === NOT_FOUND_ROUTE) {
+        respond('text/html', html, 'missing', 404);
+      } else {
+        respond('text/html', html, 'rendered');
+      }
     } catch (err) {
       Log.err('Route error:', err);
       respond('text/plain', 'JSDA ROUTE ERROR', 'failed', 500);

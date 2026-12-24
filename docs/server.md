@@ -34,6 +34,19 @@ export default {
 };
 ```
 
+### Not Found Page
+
+Define a `/404/` route to show your own page for unknown addresses:
+
+```js
+export default {
+  '/': './src/dynamic/home.html.js',
+  '/404/': './src/dynamic/404.html.js',
+};
+```
+
+The page is sent with status 404, also when `getRouteFn` returns `/404/`. Missing files, such as scripts and images, get a short plain text response.
+
 ## Route Processing Pipeline
 
 ```
