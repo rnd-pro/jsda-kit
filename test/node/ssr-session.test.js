@@ -74,4 +74,25 @@ describe('wcSsr session reuse', () => {
     assert.match(await renderBadge(), /<span>Badge<\/span>/);
     assert.equal(globalThis.__jsdaSessionEvaluations, 2);
   });
+
+  it('evaluates a component once when a barrel and another component also import it', async () => {
+    fs.writeFileSync(path.join(tmpRoot, 'wrapper.js'), `
+      import './session-badge.js';
+      export default 1;
+    `);
+    fs.writeFileSync(path.join(tmpRoot, 'barrel.js'), `
+      export * from './session-badge.js';
+      export * from './wrapper.js';
+    `);
+    imports = [
+      './' + path.relative(process.cwd(), path.join(tmpRoot, 'barrel.js')),
+    ];
+
+    assert.match(await renderBadge(), /<span>Badge<\/span>/);
+    assert.equal(globalThis.__jsdaSessionEvaluations, 1);
+
+    await closeSsrSession();
+    assert.match(await renderBadge(), /<span>Badge<\/span>/);
+    assert.equal(globalThis.__jsdaSessionEvaluations, 2);
+  });
 });

@@ -4,4 +4,12 @@ import { buildEntries } from './build.js';
 
 Object.assign(CFG, workerData.cfg);
 
-parentPort.postMessage(await buildEntries(workerData.entryPaths));
+let result = await buildEntries(workerData.entryPaths, () => {
+  parentPort.postMessage({
+    entryDone: true,
+  });
+});
+
+parentPort.postMessage({
+  result,
+});

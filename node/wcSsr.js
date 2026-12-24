@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from 'fs';
+import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'url';
 import { SSR } from '@symbiotejs/symbiote/node/SSR.js';
 import { Log } from './Log.js';
@@ -27,7 +28,8 @@ let ssrImportId = 0;
  * @typedef {Object} SsrFailure
  * @property {string} title
  * @property {string} target
- * @property {string} reason
+ * @property {string} modulePath
+ * @property {any} error
  */
 
 /**
@@ -65,7 +67,8 @@ function resolveSsrModules(imports) {
       failures.push({
         title: '[WC SSR] Cannot read import:',
         target: imp,
-        reason: e.message,
+        modulePath: imp,
+        error: e,
       });
       continue;
     }
@@ -128,24 +131,42 @@ function getSessionKey(modules) {
 }
 
 /**
- * Cache-busting gives each session fresh module instances that register in its own registry.
+ * Cache-busting gives each session fresh module instances that register in its own registry. When session modules
+ * import each other, the hook points them to the same instances, so a component is not registered twice.
  * @param {SsrModule[]} modules
  * @returns {Promise<SsrFailure[]>}
  */
 async function importSsrModules(modules) {
   let importQuery = '?ssr=' + ++ssrImportId;
+  let sessionUrls = new Set(modules.map(({ url }) => url));
+  let hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      let resolved = nextResolve(specifier, context);
+      return context.parentURL?.endsWith(importQuery) && sessionUrls.has(resolved.url)
+        ? {
+          ...resolved,
+          url: resolved.url + importQuery,
+        }
+        : resolved;
+    },
+  });
   /** @type {SsrFailure[]} */
   let failures = [];
-  for (let { url, failureMessage, failureTarget } of modules) {
-    try {
-      await import(url + importQuery);
-    } catch (e) {
-      failures.push({
-        title: failureMessage,
-        target: failureTarget,
-        reason: e?.message ?? String(e),
-      });
+  try {
+    for (let { url, failureMessage, failureTarget } of modules) {
+      try {
+        await import(url + importQuery);
+      } catch (e) {
+        failures.push({
+          title: failureMessage,
+          target: failureTarget,
+          modulePath: fileURLToPath(url),
+          error: e,
+        });
+      }
     }
+  } finally {
+    hooks.deregister();
   }
   return failures;
 }
@@ -154,16 +175,21 @@ async function importSsrModules(modules) {
  * @param {SsrFailure[]} failures
  */
 function warnAboutFailures(failures) {
-  failures.forEach(({ title, target, reason }) => Log.warn(title, target, reason));
+  failures.forEach(({ title, target, error }) => Log.warn(title, target, error?.message ?? error));
 }
 
 /**
  * @param {SsrFailure[]} failures
  */
 function throwOnFailures(failures) {
-  if (failures.length) {
-    throw new Error(failures.map(({ title, target, reason }) => `${title} ${target}: ${reason}`).join('\n'));
-  }
+  if (!failures.length) return;
+  let errors = failures.map(({ target, modulePath, error }) => {
+    let message = `Cannot load ${target} for SSR: ${error?.message ?? error}`;
+    return Object.assign(new Error(message, { cause: error }), {
+      modulePath,
+    });
+  });
+  throw new AggregateError(errors, errors.map(({ message }) => message).join('\n'));
 }
 
 function suspendSessionGlobals() {

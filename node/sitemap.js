@@ -56,14 +56,17 @@ export function buildSitemapXml(entries) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 }
 
+/**
+ * @returns {Promise<{ outPath: String, size: Number } | null>} null when the sitemap is off or not configured
+ */
 export async function generateSitemap() {
-  if (!getSitemapEnabled(CFG)) return;
+  if (!getSitemapEnabled(CFG)) return null;
 
   let smCfg = getSitemapConfig(CFG);
 
   if (!smCfg.baseUrl) {
     Log.warn('Sitemap:', 'baseUrl is not set, skipping sitemap generation');
-    return;
+    return null;
   }
 
   let baseUrl = smCfg.baseUrl.replace(/\/+$/, '');
@@ -93,7 +96,10 @@ export async function generateSitemap() {
   let xml = buildSitemapXml(entries);
   let outPath = path.join(outputDir, smCfg.filename);
   fs.writeFileSync(outPath, xml);
-  Log.info('Sitemap:', `${entries.length} URLs → ${outPath}`);
+  return {
+    outPath,
+    size: Buffer.byteLength(xml),
+  };
 }
 
 export { normalizePath, isExcluded };

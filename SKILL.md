@@ -11,7 +11,7 @@ Read the relevant canonical guides below for complete examples and options. When
 
 ## Asset modules and static builds
 
-- Use Node.js 20 or later and ESM (`"type": "module"` in `package.json`).
+- Use Node.js 22.15 or later and ESM (`"type": "module"` in `package.json`).
 - Asset modules default-export a string, or a sync or async function returning a string. The dynamic server calls functions per request; with `dynamic.cache.inMemory: false` it re-imports a module only after its file changes, so keep per-request logic inside the function. Compose HTML, CSS, SVG, Markdown, feeds, and other text with ordinary JavaScript imports and template literals.
 - By default, SSG scans `src/static/` for `index.js` and `index.*.js`, then writes to `dist/`. An `index.js` entry is bundled as JavaScript; other asset entries lose their final `.js` extension.
 

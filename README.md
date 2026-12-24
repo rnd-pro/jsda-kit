@@ -1,6 +1,6 @@
 [![npm version](https://img.shields.io/npm/v/jsda-kit)](https://www.npmjs.com/package/jsda-kit)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.15-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![ESM](https://img.shields.io/badge/ESM-only-F7DF1E?logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules)
 
 # JSDA-Kit
@@ -237,19 +237,18 @@ Same code runs everywhere -- SSR on the server, hydration on the client, or pure
 ```
 jsda <command> [options]
 
-Commands:
-  serve            Start the development server
-  build            Build static assets for production
-  build-pdf        Build static assets and PDF files for production
-  ssg              Start SSG watcher (dev mode)
-  ssg-pdf          Start SSG watcher with PDF generation enabled
-  scaffold         Scaffold a new JSDA project
+  serve               Start the server for dynamic pages
+  build               Build static files
+  build-pdf           Build static files and PDFs
+  ssg                 Rebuild static files on changes and preview them
+  ssg-pdf             The same, with PDFs
+  scaffold            Create a project from the template
 
-Options:
-  -h, --help       Show help message
-  -v, --version    Show version number
-  --port <number>  Port for dev server (default: 3000)
-  --output <dir>   Output directory for build (default: ./dist)
+  --port <number>     Server port, 3000 by default
+  --output <folder>   Output folder, ./dist by default
+  --verbose           List every file of a large build
+  -h, --help          Show this help
+  -v, --version       Show the version number
 ```
 
 ## Documentation

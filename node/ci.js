@@ -1,11 +1,12 @@
 import { build } from './build.js';
-import { Log } from './Log.js';
+import { printError } from './terminal/printError.js';
 
 try {
-  await build({ pdf: process.env.JSDA_PDF === '1' });
-  Log.success('JSDA build successful');
+  await build({
+    pdf: process.env.JSDA_PDF === '1',
+  });
   process.exit(0);
 } catch (e) {
-  Log.err('JSDA build error:', e.message);
+  await printError(e);
   process.exit(1);
 }

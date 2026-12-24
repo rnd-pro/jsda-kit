@@ -1,6 +1,5 @@
 import fs from 'fs';
 import path from 'path';
-import { Log } from './Log.js';
 
 /**
  * Creates the parent directory of an output file path when it is missing.
@@ -12,6 +11,5 @@ export function checkDirExists(filePath) {
     fs.mkdirSync(dir, {
       recursive: true,
     });
-    Log.info('Directory created: ', dir);
   }
 }

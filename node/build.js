@@ -1,12 +1,12 @@
 import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
+import { format } from 'util';
 import CFG, { assertConfig, getSsrEnabled, getSsrImports, getSsrNonce, isMinifyEnabled } from '../cfg/CFG.js';
 import { checkDirExists } from './checkDirExists.js';
 import { findFiles } from './findFiles.js';
 import esbuild from 'esbuild';
 import { minifyTemplates } from 'esbuild-minify-templates';
-import { Log } from '../node/Log.js';
 import { htmlMin } from './htmlMin.js';
 import { cssMin } from './cssMin.js';
 import { wcSsr, closeSsrSession } from './wcSsr.js';
@@ -16,20 +16,27 @@ import { getExternalDeps } from '../server/getExternalDeps.js';
 import { generateSitemap } from './sitemap.js';
 import { htmlToPdf, closePdfBrowser } from './htmlToPdf.js';
 import { buildEntriesInWorkers } from './entryWorkers.js';
-import { BuildError } from './BuildError.js';
+import { BuildError, formatLocation } from './BuildError.js';
+import { describeFailures, getBundlerLocation } from './buildFailures.js';
+import { BuildReport } from './terminal/BuildReport.js';
+import { copyDirOutputBase, copyStaticFiles } from './staticCopy.js';
 import { fmtPath, fileNameFromPath, globToRegExp, relativeSourcePath, isStaticExcluded, isInsideCopyFolder } from './staticPaths.js';
+
+/** @typedef {Map<String, import('./terminal/BuildReport.js').OutputFile>} OutputFiles */
 
 /**
  * @typedef {Object} BuildResult
- * @property {Set<String>} writtenPaths
+ * @property {OutputFiles} outputs Written files by their path
  * @property {import('./BuildError.js').BuildFailure[]} failures
+ * @property {String[]} warnings
  */
 
 /** @returns {BuildResult} */
 function createBuildResult() {
   return {
-    writtenPaths: new Set(),
+    outputs: new Map(),
     failures: [],
+    warnings: [],
   };
 }
 
@@ -43,10 +50,24 @@ async function collectFailure(source, result, task) {
   try {
     await task();
   } catch (e) {
-    result.failures.push({
-      source,
-      message: String(e?.message || e),
-    });
+    result.failures.push(...await describeFailures(source, e));
+  }
+}
+
+/**
+ * Collects console warnings of dependencies and project code, so repeated ones can be reported once.
+ * @param {BuildResult} result
+ * @param {() => Promise<void>} task
+ */
+async function collectWarnings(result, task) {
+  let originalWarn = console.warn;
+  console.warn = (...args) => {
+    result.warnings.push(format(...args));
+  };
+  try {
+    await task();
+  } finally {
+    console.warn = originalWarn;
   }
 }
 
@@ -148,8 +169,13 @@ async function impWa(filePath) {
       external: getExternalDeps(),
       target: 'esnext',
       write: false,
+      logLevel: 'silent',
       plugins: minify ? [minifyTemplates({ taggedOnly: true })] : [],
     });
+    for (let warning of buildResult.warnings) {
+      let location = getBundlerLocation(warning);
+      console.warn(warning.text + (location ? ` (${formatLocation(location)})` : ''));
+    }
     result = buildResult.outputFiles[0].text;
   } else {
     let processRoot = process.cwd();
@@ -170,10 +196,10 @@ async function impWa(filePath) {
 
 /**
  * @param {String} entryPath
- * @param {Set<String>} writtenPaths
+ * @param {OutputFiles} outputs
  * @param {{ pdf?: Boolean }} [options]
  */
-async function processEntry(entryPath, writtenPaths, options = {}) {
+async function processEntry(entryPath, outputs, options = {}) {
   let imported = await impWa(entryPath);
   if (!imported) {
     return;
@@ -221,141 +247,15 @@ async function processEntry(entryPath, writtenPaths, options = {}) {
     indexSrc = await htmlToPdf(String(indexSrc), endpointPdfOptions);
   }
 
-  if (writtenPaths.has(outPath)) {
+  if (outputs.has(outPath)) {
     throw new Error('Output path conflict: ' + outPath);
   }
 
   checkDirExists(outPath);
   fs.writeFileSync(outPath, indexSrc);
-  writtenPaths.add(outPath);
-  Log.info('Output file created:', outPath);
-}
-
-/**
- * @param {String} dirPath
- * @param {String[]} collection
- * @param {(filePath: String) => Boolean} [exclude]
- * @returns {String[]}
- */
-function collectFiles(dirPath, collection = [], exclude = () => false) {
-  if (!fs.existsSync(dirPath)) return collection;
-  if (exclude(dirPath)) return collection;
-  let stat = fs.lstatSync(dirPath);
-  if (stat.isFile()) {
-    collection.push(dirPath);
-    return collection;
-  }
-  for (let name of fs.readdirSync(dirPath)) {
-    collectFiles(path.join(dirPath, name), collection, exclude);
-  }
-  return collection;
-}
-
-/**
- * @param {String} dirPath
- * @param {String[]} collection
- * @returns {String[]}
- */
-function collectCopyDirs(dirPath, collection = []) {
-  if (!fs.existsSync(dirPath)) return collection;
-  for (let name of fs.readdirSync(dirPath)) {
-    let filePath = path.join(dirPath, name);
-    if (!fs.lstatSync(filePath).isDirectory()) continue;
-    if (isStaticExcluded(filePath)) continue;
-    if (name.startsWith('copy-')) {
-      collection.push(filePath);
-    } else {
-      collectCopyDirs(filePath, collection);
-    }
-  }
-  return collection;
-}
-
-/**
- * @param {String} copyDir
- * @returns {String}
- */
-function copyDirOutputBase(copyDir) {
-  let relPath = relativeSourcePath(copyDir)
-    .split('/')
-    .map((segment) => segment.startsWith('copy-') ? segment.slice('copy-'.length) : segment)
-    .join('/');
-  return path.join(CFG.static.outputDir, relPath);
-}
-
-/**
- * @param {String} srcPath
- * @param {String} outPath
- * @param {Set<String>} writtenPaths
- */
-function copyFileToOutput(srcPath, outPath, writtenPaths) {
-  let normalizedOut = fmtPath(outPath.split(path.sep).join('/'));
-  if (writtenPaths.has(normalizedOut)) {
-    throw new Error('Output path conflict: ' + normalizedOut);
-  }
-  checkDirExists(normalizedOut);
-  fs.copyFileSync(srcPath, normalizedOut);
-  writtenPaths.add(normalizedOut);
-  Log.info('Static file copied:', normalizedOut);
-}
-
-/**
- * @param {String} from
- * @param {String} to
- * @param {Set<String>} writtenPaths
- * @param {Boolean} [toDir]
- */
-function copyPath(from, to, writtenPaths, toDir = false) {
-  if (!fs.existsSync(from)) {
-    throw new Error('Static copy source not found: ' + from);
-  }
-  let stat = fs.lstatSync(from);
-  if (stat.isFile()) {
-    let outPath = toDir || (fs.existsSync(to) && fs.lstatSync(to).isDirectory())
-      ? path.join(to, path.basename(from))
-      : to;
-    copyFileToOutput(from, outPath, writtenPaths);
-    return;
-  }
-  for (let filePath of collectFiles(from)) {
-    let relPath = path.relative(from, filePath);
-    copyFileToOutput(filePath, path.join(to, relPath), writtenPaths);
-  }
-}
-
-/**
- * @param {Set<String>} writtenPaths
- */
-function copyConfiguredStaticFiles(writtenPaths) {
-  for (let rule of CFG.static.copy || []) {
-    let from = String(rule.from);
-    let ruleTo = String(rule.to || './');
-    let to = path.join(String(CFG.static.outputDir), ruleTo);
-    let toDir = ruleTo === '.' || ruleTo === './' || ruleTo.endsWith('/');
-    copyPath(from, to, writtenPaths, toDir);
-  }
-}
-
-/**
- * @param {Set<String>} writtenPaths
- */
-function copyConventionStaticFiles(writtenPaths) {
-  let copyDirs = collectCopyDirs(String(CFG.static.sourceDir));
-  for (let copyDir of copyDirs) {
-    let outputBase = copyDirOutputBase(copyDir);
-    for (let filePath of collectFiles(copyDir, [], isStaticExcluded)) {
-      let relPath = path.relative(copyDir, filePath);
-      copyFileToOutput(filePath, path.join(outputBase, relPath), writtenPaths);
-    }
-  }
-}
-
-/**
- * @param {Set<String>} writtenPaths
- */
-function copyStaticFiles(writtenPaths) {
-  copyConfiguredStaticFiles(writtenPaths);
-  copyConventionStaticFiles(writtenPaths);
+  outputs.set(outPath, {
+    size: Buffer.byteLength(indexSrc),
+  });
 }
 
 /**
@@ -378,22 +278,25 @@ function groupEntriesByOutput(entryPaths) {
 /**
  * @param {String[]} entryPaths
  * @param {BuildResult} result
+ * @param {() => void} onEntryDone
  */
-async function processEntries(entryPaths, result) {
-  await Promise.all(entryPaths.map((entryPath) => {
-    return collectFailure(entryPath, result, () => processEntry(entryPath, result.writtenPaths));
+async function processEntries(entryPaths, result, onEntryDone) {
+  await Promise.all(entryPaths.map(async (entryPath) => {
+    await collectFailure(entryPath, result, () => processEntry(entryPath, result.outputs));
+    onEntryDone();
   }));
 }
 
 /**
  * Builds regular entries in the current thread. Entry workers call this for their share.
  * @param {String[]} entryPaths
+ * @param {() => void} onEntryDone
  * @returns {Promise<BuildResult>}
  */
-export async function buildEntries(entryPaths) {
+export async function buildEntries(entryPaths, onEntryDone) {
   let result = createBuildResult();
   try {
-    await withProjectStructureCache(() => processEntries(entryPaths, result));
+    await collectWarnings(result, () => withProjectStructureCache(() => processEntries(entryPaths, result, onEntryDone)));
   } finally {
     await closeSsrSession();
   }
@@ -401,39 +304,51 @@ export async function buildEntries(entryPaths) {
 }
 
 /**
- * @param {{ pdf?: Boolean }} options
+ * @param {BuildResult} result
  */
-async function runBuild(options) {
-  let result = createBuildResult();
+async function writeSitemap({ outputs }) {
+  let sitemap = await generateSitemap();
+  if (sitemap) {
+    outputs.set(fmtPath(sitemap.outPath), {
+      size: sitemap.size,
+    });
+  }
+}
+
+/**
+ * @param {{ pdf?: Boolean }} options
+ * @param {BuildResult} result
+ * @param {BuildReport} report
+ */
+async function runBuild(options, result, report) {
   let entryArr = getStaticEntries();
   let regularEntries = entryArr.filter((entryPath) => !isPdfEntry(entryPath));
   let pdfEntries = options.pdf ? entryArr.filter(isPdfEntry) : [];
-  Log.info('Processing JSDA entries:', regularEntries);
+  let onEntryDone = () => report.entryDone();
+  report.start(regularEntries.length + pdfEntries.length);
+
   let entryGroups = groupEntriesByOutput(regularEntries);
   let workerCount = Math.min(Math.floor(Number(CFG.static.workers) || 0), entryGroups.length);
   if (workerCount > 1) {
-    for (let { writtenPaths, failures } of await buildEntriesInWorkers(entryGroups, workerCount)) {
-      writtenPaths.forEach((outPath) => result.writtenPaths.add(outPath));
+    for (let { outputs, failures, warnings } of await buildEntriesInWorkers(entryGroups, workerCount, onEntryDone)) {
+      outputs.forEach((file, outPath) => result.outputs.set(outPath, file));
       result.failures.push(...failures);
+      result.warnings.push(...warnings);
     }
   } else {
-    await processEntries(regularEntries, result);
+    await processEntries(regularEntries, result, onEntryDone);
   }
-  if (options.pdf) {
-    Log.info('Processing JSDA PDF entries:', pdfEntries);
-    try {
-      for (let pdfEntry of pdfEntries) {
-        await collectFailure(pdfEntry, result, () => processEntry(pdfEntry, result.writtenPaths, { pdf: true }));
-      }
-    } finally {
-      await closePdfBrowser();
+
+  try {
+    for (let pdfEntry of pdfEntries) {
+      await collectFailure(pdfEntry, result, () => processEntry(pdfEntry, result.outputs, { pdf: true }));
+      onEntryDone();
     }
+  } finally {
+    await closePdfBrowser();
   }
-  await collectFailure('static files', result, () => copyStaticFiles(result.writtenPaths));
-  await collectFailure('sitemap', result, generateSitemap);
-  if (result.failures.length) {
-    throw new BuildError(result.failures);
-  }
+  await collectFailure('static files', result, () => copyStaticFiles(result.outputs));
+  await collectFailure('sitemap', result, () => writeSitemap(result));
 }
 
 /**
@@ -442,11 +357,22 @@ async function runBuild(options) {
  */
 export async function build(options = {}) {
   assertConfig();
+  let result = createBuildResult();
+  let report = new BuildReport();
   try {
-    await withProjectStructureCache(() => runBuild(options));
+    await collectWarnings(result, () => withProjectStructureCache(() => runBuild(options, result, report)));
   } finally {
+    report.stop();
+    report.printWarnings(result.warnings);
     await closeSsrSession();
   }
+  if (result.failures.length) {
+    throw new BuildError(result.failures, {
+      fileCount: result.outputs.size,
+      duration: report.duration,
+    });
+  }
+  report.printOutputs(result.outputs);
 }
 
 export {

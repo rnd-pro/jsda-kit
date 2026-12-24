@@ -1,10 +1,10 @@
 import fs from 'fs';
 import path from 'path';
-import { Log } from '../node/Log.js';
 import { execSync } from 'child_process';
+import { header, tagLine } from '../node/terminal/theme.js';
 
 export function scaffold() {
-  Log.info('JSDA CLI:', 'Fetching template from https://github.com/rnd-pro/jsda-template...');
+  console.log(header('scaffold', 'https://github.com/rnd-pro/jsda-template'));
   try {
     execSync('npx -y degit rnd-pro/jsda-template .', { stdio: 'inherit' });
   } catch (e) {
@@ -20,7 +20,6 @@ export function scaffold() {
     pkg.name = folderName;
     pkg.version = '0.0.1';
     fs.writeFileSync('./package.json', JSON.stringify(pkg, null, 2) + '\n', 'utf8');
-    Log.success('JSDA CLI:', `Updated package.json project name to "${folderName}"`);
   }
 
   if (fs.existsSync('./package-lock.json')) {
@@ -33,5 +32,5 @@ export function scaffold() {
   }
   fs.writeFileSync(path.join(secretsDir, 'access.js'), 'export default \'\';\n', 'utf8');
 
-  Log.success('JSDA CLI:', 'Project scaffolded successfully! Run `npm install` to get started.');
+  console.log(tagLine('DONE', 'green', `Project "${path.basename(process.cwd())}" is ready. Next: npm install`));
 }

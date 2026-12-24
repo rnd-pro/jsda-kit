@@ -1,14 +1,16 @@
-import { styleText } from 'node:util';
 import CFG from '../cfg/CFG.js';
+import { tagLine } from './terminal/theme.js';
 
 export class Log {
 
   /**
-   * @param {String} msg
+   * @param {String} tag
+   * @param {import('./terminal/theme.js').TileColor} color
+   * @param {any[]} args
    */
-  static print(msg) {
+  static print(tag, color, args) {
     if (CFG.log) {
-      console.log(msg);
+      console.log(tagLine(tag, color, args.join(' ')));
     }
   }
 
@@ -16,7 +18,7 @@ export class Log {
    * @param {[String, ...any]} args
    */
   static info(...args) {
-    this.print(styleText(['white', 'bgBlue'], '> ' + args[0]) + ' ' + args.slice(1).join(' '));
+    this.print('INFO', 'blue', args);
   }
 
   /**
@@ -24,24 +26,21 @@ export class Log {
    * @param {[String, ...any]} args
    */
   static err(...args) {
-    let label = styleText(['white', 'bgRed', 'bold'], '❌ ' + args[0], {
-      stream: process.stderr,
-    });
-    console.error(label + ' ' + args.slice(1).join(' '));
+    console.error(tagLine('FAIL', 'red', args.join(' '), process.stderr));
   }
 
   /**
    * @param {[String, ...any]} args
    */
   static warn(...args) {
-    this.print(styleText(['black', 'bgYellow'], '⚠️ ' + args[0]) + ' ' + args.slice(1).join(' '));
+    this.print('WARN', 'yellow', args);
   }
 
   /**
    * @param {[String, ...any]} args
    */
   static success(...args) {
-    this.print(styleText(['black', 'bgGreen'], '> ' + args[0]) + ' ' + args.slice(1).join(' '));
+    this.print('DONE', 'green', args);
   }
 
 }

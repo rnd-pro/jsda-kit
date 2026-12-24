@@ -11,6 +11,8 @@ import { Log } from '../node/Log.js';
 import { applyData } from '../iso/applyData.js';
 import { wcSsr } from '../node/wcSsr.js';
 import { getJsdaOutput } from '../node/getJsdaOutput.js';
+import { header } from '../node/terminal/theme.js';
+import { logRequest } from './requestLog.js';
 import { resolveRequestPath } from './resolveRequestPath.js';
 
 /** @type {Object<string, {type: string, content: string | Buffer}>} */
@@ -147,34 +149,26 @@ async function processHtmlPipeline(jsdaMdl, routeKey, reqUrl, reqHeaders) {
 }
 
 /**
- * @param {Number} code
- * @returns {'info' | 'warn' | 'err'}
- */
-function getLogLevel(code) {
-  if (code >= 500) return 'err';
-  return code >= 400 ? 'warn' : 'info';
-}
-
-/**
  * @param {http.IncomingMessage} req
  * @param {http.ServerResponse} res
  */
 async function handleRequest(req, res) {
+  let startTime = performance.now();
 
   /**
-   *
    * @param {String} type
    * @param {String | Buffer} content
+   * @param {String} note How the response was made, for the log
    * @param {Number} [code]
    */
-  let respond = (type, content, code = 200) => {
+  let respond = (type, content, note, code = 200) => {
     if (code === 200 && isCacheable(req.url)) {
       cache[req.url] = { type, content };
     }
     res.statusCode = code;
     res.setHeader('Content-Type', isTextMime(type) ? type + encPart : type);
     res.end(content);
-    Log[getLogLevel(code)](req.method, req.url, code);
+    logRequest(req, code, note, performance.now() - startTime);
   };
 
   if (req.method === 'OPTIONS') {
@@ -187,18 +181,18 @@ async function handleRequest(req, res) {
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.setHeader('Allow', 'GET, HEAD, OPTIONS');
-    respond('text/plain', 'Unsupported request method: ' + req.method, 405);
+    respond('text/plain', 'Unsupported request method: ' + req.method, 'rejected', 405);
     return;
   }
 
   if (isCacheable(req.url) && cache[req.url]) {
-    respond(cache[req.url].type, cache[req.url].content);
+    respond(cache[req.url].type, cache[req.url].content, 'cached');
     return;
   }
 
   let urlPath = decodePath(req.url.split('?')[0]);
   if (urlPath === null) {
-    respond('text/plain', 'Malformed URL', 400);
+    respond('text/plain', 'Malformed URL', 'rejected', 400);
     return;
   }
 
@@ -208,26 +202,26 @@ async function handleRequest(req, res) {
   if (isAssetRequest) {
     let filePath = resolveRequestPath(urlPath, CFG.dynamic.baseDir);
     if (!filePath || !isFile(filePath)) {
-      respond('text/plain', '404', 404);
+      respond('text/plain', '404', 'missing', 404);
       return;
     }
 
     if (fileName === 'index.js') {
       // Handle JS bundles:
       try {
-        respond('text/javascript', await jsBuild(filePath));
+        respond('text/javascript', await jsBuild(filePath), 'bundled');
       } catch (err) {
         Log.err('JS build error:', err);
-        respond('text/plain', 'JS ASSET BUILD ERROR', 500);
+        respond('text/plain', 'JS ASSET BUILD ERROR', 'failed', 500);
       }
       return;
     } else if (fileName === 'index.css') { 
       // Handle CSS bundles:
       try {
-        respond('text/css', cssBuild(filePath));
+        respond('text/css', cssBuild(filePath), 'bundled');
       } catch (err) {
         Log.err('CSS build error:', err);
-        respond('text/plain', 'CSS ASSET BUILD ERROR', 500);
+        respond('text/plain', 'CSS ASSET BUILD ERROR', 'failed', 500);
       }
       return;
     } else if (isJsda(urlPath)) {
@@ -240,22 +234,22 @@ async function handleRequest(req, res) {
         if (mimeType === 'text/html') {
           let routeKey = req.url.split('?')[0];
           let html = await processHtmlPipeline(jsdaMdl, routeKey, req.url, req.headers);
-          respond(mimeType, html);
+          respond(mimeType, html, 'rendered');
         } else {
           let fileTxt = await getJsdaOutput(jsdaMdl);
           if (typeof fileTxt === 'string') {
             if (mimeType === 'text/css' && isMinifyEnabled(CFG, 'css', [req.url, filePath])) {
               fileTxt = cssMin(fileTxt);
             }
-            respond(mimeType, fileTxt);
+            respond(mimeType, fileTxt, 'built');
           } else {
             Log.err('JSDA IMPORT ERROR: ', req.url + ' > ' + filePath);
-            respond('text/plain', 'JSDA IMPORT ERROR', 500);
+            respond('text/plain', 'JSDA IMPORT ERROR', 'failed', 500);
           }
         }
       } catch (err) {
         Log.err('JSDA File error:', err, filePath);
-        respond('text/plain', 'JSDA FILE ERROR', 500);
+        respond('text/plain', 'JSDA FILE ERROR', 'failed', 500);
       }
       return;
     }
@@ -264,7 +258,7 @@ async function handleRequest(req, res) {
     let mimeType = MIME_TYPES[getExt(urlPath)] || 'application/octet-stream';
     let fileContent = fs.readFileSync(filePath);
     if (!isTextMime(mimeType)) {
-      respond(mimeType, fileContent);
+      respond(mimeType, fileContent, 'file');
       return;
     }
     let fileTxt = fileContent.toString();
@@ -274,7 +268,7 @@ async function handleRequest(req, res) {
     if (mimeType === 'text/css' && isMinifyEnabled(CFG, 'css', [req.url, filePath])) {
       fileTxt = cssMin(fileTxt);
     }
-    respond(mimeType, fileTxt);
+    respond(mimeType, fileTxt, 'file');
     return;
   }
 
@@ -287,13 +281,13 @@ async function handleRequest(req, res) {
       let routeKey = (await CFG.dynamic.getRouteFn(req.url, req.headers)) || reqPath;
       let routeMdl = await import(getModuleUrl(serverRoutes[routeKey]));
       let html = await processHtmlPipeline(routeMdl, routeKey, req.url, req.headers);
-      respond('text/html', html);
+      respond('text/html', html, 'rendered');
     } catch (err) {
       Log.err('Route error:', err);
-      respond('text/plain', 'JSDA ROUTE ERROR', 500);
+      respond('text/plain', 'JSDA ROUTE ERROR', 'failed', 500);
     }
   } else {
-    respond('text/plain', '404', 404);
+    respond('text/plain', '404', 'missing', 404);
   }
 }
 
@@ -343,7 +337,9 @@ export function createServer(options = {}) {
   JSDAServer.listen(listenOptions, () => {
     let { address, port } = /** @type {import('net').AddressInfo} */ (JSDAServer.address());
     let hostName = LOCAL_ADDRESSES.includes(address) ? 'localhost' : address;
-    Log.success('HTTP server started:', `http://${hostName}:${port}`);
+    if (CFG.log) {
+      console.log(header('serve', `http://${hostName}:${port}`));
+    }
   });
 
   return JSDAServer;

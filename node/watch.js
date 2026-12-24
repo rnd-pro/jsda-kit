@@ -3,6 +3,7 @@ import path from 'path';
 import { spawn } from 'child_process';
 import CFG, { assertConfig, getSsrImports } from '../cfg/CFG.js';
 import { Log } from './Log.js';
+import { header } from './terminal/theme.js';
 
 const REBUILD_DELAY_MS = 100;
 const CFG_FILE = './project.cfg.js';
@@ -55,7 +56,10 @@ function getWatchPaths() {
 function startServe() {
   if (serveStarted) return;
   serveStarted = true;
-  let serve = spawn('npx', ['-y', 'serve', out, '-l', String(port)], { stdio: 'pipe', shell: true });
+  let serve = spawn('npx', ['-y', 'serve', out, '-l', String(port)], {
+    stdio: 'pipe',
+    shell: process.platform === 'win32',
+  });
   serve.stdout.on('data', (data) => {
     process.stdout.write(data);
   });
@@ -63,19 +67,24 @@ function startServe() {
     process.stderr.write(data);
   });
   serve.on('error', (err) => {
-    Log.err('Serve error:', err);
+    Log.err('Preview server:', err.message);
   });
-  Log.info('SSG Serve:', `http://localhost:${port}`);
+  Log.info('Preview:', `http://localhost:${port}`);
 }
 
-function onFsChange() {
-  cp = spawn('node', [processor], { stdio: 'inherit' });
-  cp.on('exit', (code) => {
-    if (code !== 0) {
-      Log.err('JSDA Static error:', 'exit code ' + code);
-    }
-    startServe();
+/**
+ * The build process reports its own errors.
+ * @param {String} [changedPath] Empty for the first build
+ */
+function runBuild(changedPath = '') {
+  cp = spawn('node', [processor], {
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      JSDA_WATCH_CHANGE: changedPath && path.relative(process.cwd(), changedPath),
+    },
   });
+  cp.on('exit', startServe);
 }
 
 /**
@@ -89,7 +98,7 @@ function scheduleRebuild(changedPath) {
       cp.kill();
       cp = null;
     }
-    onFsChange();
+    runBuild(changedPath);
   }, REBUILD_DELAY_MS);
 }
 
@@ -121,6 +130,9 @@ function watchSource(watchPath) {
 }
 
 let watchPaths = getWatchPaths().filter(watchSource);
-Log.info('SSG watch:', watchPaths.map((watchPath) => path.relative(process.cwd(), watchPath) || '.').join(', '));
+if (CFG.log) {
+  let watched = watchPaths.map((watchPath) => path.relative(process.cwd(), watchPath) || '.').join(', ');
+  console.log(header('ssg', `watching ${watched}`));
+}
 
-onFsChange();
+runBuild();

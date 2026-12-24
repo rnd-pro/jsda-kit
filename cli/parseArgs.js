@@ -1,32 +1,5 @@
 import { parseArgs as parseNodeArgs } from 'node:util';
-
-/** @type {Record<keyof cli_commands, String[]>} */
-const COMMAND_OPTIONS = {
-  serve: ['port'],
-  build: ['output'],
-  'build-pdf': ['output'],
-  ssg: ['output'],
-  'ssg-pdf': ['output'],
-  scaffold: [],
-};
-
-/** @type {import('node:util').ParseArgsOptionsConfig} */
-const OPTIONS = {
-  help: {
-    type: 'boolean',
-    short: 'h',
-  },
-  version: {
-    type: 'boolean',
-    short: 'v',
-  },
-  port: {
-    type: 'string',
-  },
-  output: {
-    type: 'string',
-  },
-};
+import { COMMANDS, OPTIONS } from './commands.js';
 
 const MAX_TYPO_DISTANCE = 2;
 
@@ -117,14 +90,14 @@ export function parseArgs(argv) {
     };
   }
 
-  if (!Object.hasOwn(COMMAND_OPTIONS, command)) {
-    throwUsageError(`Unknown command "${command}".` + getSuggestion(command, Object.keys(COMMAND_OPTIONS)));
+  if (!Object.hasOwn(COMMANDS, command)) {
+    throwUsageError(`Unknown command "${command}".` + getSuggestion(command, Object.keys(COMMANDS)));
   }
   if (extra.length) {
     throwUsageError(`Unexpected argument "${extra[0]}".`);
   }
   for (let name of Object.keys(flags)) {
-    if (!COMMAND_OPTIONS[command].includes(name)) {
+    if (!COMMANDS[command].options.includes(name)) {
       throwUsageError(`Command "${command}" does not support "--${name}".`);
     }
   }
