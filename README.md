@@ -145,10 +145,9 @@ If you've grown tired of fighting meta-platform opaque complexity, JSDA-Kit offe
 ## Quick Start
 
 ```bash
-npm install jsda-kit
-
-# Scaffold a new project
-npx jsda scaffold
+# Create a new project in an empty folder
+npx jsda-kit scaffold
+npm install
 
 # Start dev server
 npx jsda serve

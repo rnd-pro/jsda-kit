@@ -4,11 +4,14 @@ JSDA-Kit provides a quick way to bootstrap a new project using the official temp
 
 ## Usage
 
+Run in an empty folder. JSDA-Kit does not have to be installed first:
+
 ```bash
-npx jsda scaffold
+npx jsda-kit scaffold
+npm install
 ```
 
-This command will:
+The `scaffold` command will:
 1. Fetch the official [JSDA Template](https://github.com/rnd-pro/jsda-template) using `degit`.
 2. Configure `package.json` with your current directory's name and set the version to `0.0.1`.
 3. Remove the template's `package-lock.json` so you can install dependencies freshly.

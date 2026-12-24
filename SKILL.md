@@ -52,7 +52,7 @@ npx jsda build                 # Production static build
 npx jsda build --output=./dist # Explicit output directory
 ```
 
-For a new starter project, `npm install jsda-kit` followed by `npx jsda scaffold` fetches the official [JSDA Template](https://github.com/rnd-pro/jsda-template). Read the scaffolding guide for its source structure and component examples.
+For a new starter project, `npx jsda-kit scaffold` in an empty folder followed by `npm install` fetches the official [JSDA Template](https://github.com/rnd-pro/jsda-template). Read the scaffolding guide for its source structure and component examples.
 
 ## Web Component SSR
 

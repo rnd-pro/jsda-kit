@@ -91,8 +91,10 @@ jsda ssg-pdf --output=./public
 Scaffold a new JSDA project with a complete runnable structure.
 
 ```bash
-jsda scaffold
+npx jsda-kit scaffold
 ```
+
+The folder has to be empty, so use `npx jsda-kit`, which needs no installation.
 
 Creates project structure by fetching the official [JSDA Template](https://github.com/rnd-pro/jsda-template).
 

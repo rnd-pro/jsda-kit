@@ -1,18 +1,17 @@
 # Getting Started
 
-## Installation
+## Quick Start: Scaffold a New Project
+
+Run in an empty folder:
 
 ```bash
-npm install jsda-kit
+npx jsda-kit scaffold
+npm install
 ```
 
-## Quick Start — Scaffold a New Project
+The template already depends on `jsda-kit`. Once it is installed, the command is `npx jsda`. To add JSDA-Kit to an existing project instead, run `npm install jsda-kit`.
 
-```bash
-npx jsda scaffold
-```
-
-This creates a complete runnable project:
+The `scaffold` command creates a complete runnable project:
 ```
 project/
 ├── src/
