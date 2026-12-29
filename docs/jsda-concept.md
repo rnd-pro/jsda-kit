@@ -46,7 +46,7 @@ src/static/icon.svg.js    →  dist/icon.svg
 
 ## JSDA + Symbiote.js
 
-JSDA-Kit is designed to work seamlessly with [Symbiote.js](https://github.com/nicotordev/symbiote.js) web components. Combined with the built-in SSR support, you get:
+JSDA-Kit is designed to work seamlessly with [Symbiote.js](https://github.com/symbiotejs/symbiote.js) web components. Combined with the built-in SSR support, you get:
 
 - Isomorphic components that render on server and hydrate on client
 - Tagged template literal minification (`html` and `css` tagged templates)

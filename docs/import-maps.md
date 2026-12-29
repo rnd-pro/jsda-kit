@@ -58,4 +58,4 @@ When `preload: true`, generates `<link rel="modulepreload">` tags for each mappe
 
 ## Polyfills
 
-When `polyfills: true`, includes the [ES Module Shims](https://github.com/nicotordev/es-module-shims) polyfill for browsers without native import map support.
+When `polyfills: true`, includes the [ES Module Shims](https://github.com/guybedford/es-module-shims) polyfill for browsers without native import map support.

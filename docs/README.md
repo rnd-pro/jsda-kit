@@ -18,6 +18,7 @@ New to JSDA-Kit? Start with [Getting Started](./getting-started.md), then read t
 - [SSR Import Formats](./ssr-imports.md) -- use direct component imports, barrel modules, re-exports, and endpoint-specific imports.
 - [JSDA Server](./server.md) -- define routes, serve static files, provide data, customize route resolution, and configure caching.
 - [Import Maps](./import-maps.md) -- map package imports to CDN URLs, add module preloads, and configure polyfills.
+- [Content for AI Agents and RAG](./ai-content.md) -- prepare HTML, Markdown, and data files for language models and retrieval systems.
 
 ## Commands and APIs
 
@@ -28,6 +29,7 @@ New to JSDA-Kit? Start with [Getting Started](./getting-started.md), then read t
 ## Related Resources
 
 - [Project README](../README.md) -- feature overview, quick start, examples, and project comparison.
+- [Size Comparison with Next.js](./nextjs-comparison.md) -- script and install sizes of the same page, with the code and commands to repeat the test.
 - [JSDA Manifest](https://github.com/rnd-pro/jsda) -- the broader JSDA concept and conventions.
 - [JSDA Project Template](https://github.com/rnd-pro/jsda-template) -- the official starter template.
 - [Symbiote.js](https://github.com/symbiotejs/symbiote.js) -- the isomorphic Web Components framework used by JSDA-Kit.
