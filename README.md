@@ -222,8 +222,9 @@ You choose the rendering for each component: only on the server, only in the bro
 - **Other files.** Next.js has a separate convention for a sitemap, for `robots.txt` and for a route handler. Here each of them is a module that exports a string.
 - **Script size.** The product page above loads 9 KB of scripts, gzipped, with Symbiote.js inside. The same page in Next.js loads 137 KB.
 - **Install size.** `node_modules` for this page takes 42 MB. In Next.js it takes 329 MB.
+- **CI efficiency.** A clean install for this page downloads 9.6 MB and takes 0.6 s, and the first build takes 0.8 s. In Next.js it is 93 MB, 2.3 s and 1.8 s.
 
-The sizes were measured on 29 December 2026 with JSDA-Kit 1.11.1 and Next.js 16.5.3. You can [repeat the test](./docs/nextjs-comparison.md).
+The sizes and times were measured on 1 January 2027 with JSDA-Kit 1.11.1 and Next.js 16.5.3, on an Apple M4 Pro with an empty npm cache. You can [repeat the test](./docs/nextjs-comparison.md).
 
 ## Content for AI agents
 
