@@ -29,7 +29,7 @@ New to JSDA-Kit? Start with [Getting Started](./getting-started.md), then read t
 ## Related Resources
 
 - [Project README](../README.md) -- feature overview, quick start, examples, and project comparison.
-- [Comparison with Next.js](./nextjs-comparison.md) -- script size, install size, and CI times of the same page, with the code and commands to repeat the test.
+- [Comparison with Next.js, Nuxt, SvelteKit and Astro](./nextjs-comparison.md) -- script size, install size, and CI times of the same page, with the code and commands to repeat the test.
 - [JSDA Manifest](https://github.com/rnd-pro/jsda) -- the broader JSDA concept and conventions.
 - [JSDA Project Template](https://github.com/rnd-pro/jsda-template) -- the official starter template.
 - [Symbiote.js](https://github.com/symbiotejs/symbiote.js) -- the isomorphic Web Components framework used by JSDA-Kit.

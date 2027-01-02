@@ -226,6 +226,19 @@ You choose the rendering for each component: only on the server, only in the bro
 
 The sizes and times were measured on 1 January 2027 with JSDA-Kit 1.11.1 and Next.js 16.5.3, on an Apple M4 Pro with an empty npm cache. You can [repeat the test](./docs/nextjs-comparison.md).
 
+## The same page in Nuxt, SvelteKit and Astro
+
+| | **JSDA-Kit** | **Next.js** | **Nuxt** | **SvelteKit** | **Astro** |
+|---|---|---|---|---|---|
+| **Source files** | Plain JS | JSX, compiled | `.vue`, compiled | `.svelte`, compiled | `.astro`, compiled |
+| **Scripts** | 9 KB | 137 KB | 42 KB | 35 KB | 68 KB with React |
+| **Install size** | 42 MB | 329 MB | 174 MB | 44 MB | 144 MB |
+| **Download** | 9.6 MB | 93 MB | 52 MB | 17 MB | 49 MB |
+| **Clean install** | 0.6 s | 2.3 s | 1.8 s | 0.7 s | 1.3 s |
+| **First build** | 0.8 s | 1.8 s | 2.9 s | 1.5 s | 1.9 s |
+
+Measured on 1 January 2027 on an Apple M4 Pro with an empty npm cache. Scripts are gzipped. With a plain script instead of a component, JSDA-Kit and Astro both need only 0.1 KB. The sizes and times of Astro are without React. The [code and commands](./docs/nextjs-comparison.md) of all five projects are in the docs.
+
 ## Content for AI agents
 
 Models read and write HTML and Markdown well, and JSDA modules produce both. The names in the markup, such as `<product-card>` and `onclick:addToCart`, tell an agent what an object is and what can be done with it. The same pipeline can prepare `llms.txt`, prompts, JSONL records and other content for RAG. See [Content for AI Agents and RAG](./docs/ai-content.md).
