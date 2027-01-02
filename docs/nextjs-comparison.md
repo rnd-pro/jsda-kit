@@ -2,6 +2,8 @@
 
 The same static page in five frameworks: a heading and two product cards. Each card has a button that works in the browser. Every project contains only the packages that the page needs.
 
+For JSDA-Kit and Next.js there is also a [test with 1,000 pages](#1000-pages).
+
 Results from 1 January 2027:
 
 | | JSDA-Kit | Next.js | Nuxt | SvelteKit | Astro |
@@ -450,3 +452,152 @@ time npx astro build
 ```
 
 The times above are medians of at least five runs, each with a new install and the first build after it. Later builds on the same machine are faster. The times depend on the computer and the connection, so compare the projects on the same machine.
+
+## 1,000 pages
+
+The same test for a bigger site. Every page has a heading and two product cards, and there are 1,000 of them. The table adds up the clean install and the first build:
+
+| | JSDA-Kit | Next.js |
+|---|---|---|
+| One page, time | 1.4 s | 4.1 s |
+| One page, CPU time | 1.4 s | 7.4 s |
+| 1,000 pages, time | 1.6 s | 4.9 s |
+| 1,000 pages, CPU time | 1.9 s | 13.1 s |
+| 1,000 pages, size of the built site | 0.6 MB | 14.3 MB |
+
+CPU time is the work of all processor cores together: `user` plus `sys` in the output of `time`. A computer with many cores hides a part of this work, and a small CI server does not.
+
+Both projects get the same list of products. Save it as `src/products.js` in the JSDA-Kit project and as `app/products.js` in the Next.js project:
+
+```js
+export default Array.from({ length: 1000 }, (_, idx) => ({
+  name: `Product ${idx + 1}`,
+  price: `${idx + 10}.00`,
+}));
+```
+
+### JSDA-Kit, 1,000 pages
+
+Start with the JSDA-Kit project above. Delete `index.html.js` and `index.md.js` from `src/static`, and keep `index.js`. All pages share one function:
+
+```js
+// src/page.js
+import products from './products.js';
+
+export default (idx) => {
+  let cards = [
+    products[idx],
+    products[(idx + 1) % products.length],
+  ].map((item) => /*html*/ `
+    <product-card name="${item.name}" price="${item.price}"></product-card>
+  `);
+
+  return /*html*/ `
+<!DOCTYPE html>
+<html>
+<head>
+  <title>${products[idx].name}</title>
+</head>
+<body>
+  <h1>${products[idx].name}</h1>
+  ${cards.join('')}
+  <script type="module" src="../../index.js"></script>
+</body>
+</html>
+`;
+};
+```
+
+In JSDA-Kit one file is one page, so this script creates 1,000 small files:
+
+```js
+// create-pages.js
+import fs from 'node:fs';
+import products from './src/products.js';
+
+products.forEach((_, idx) => {
+  let folder = `./src/static/products/${idx}`;
+  fs.mkdirSync(folder, {
+    recursive: true,
+  });
+  fs.writeFileSync(`${folder}/index.html.js`, `import page from '../../../page.js';
+
+export const ssrImports = [
+  './src/product-card/logic.js',
+];
+
+export default page(${idx});
+`);
+});
+```
+
+```bash
+node create-pages.js
+npx jsda build
+```
+
+The pages are in `dist/products`.
+
+### Next.js, 1,000 pages
+
+Start with the Next.js project above and delete `app/page.jsx`. All pages come from one dynamic route:
+
+```jsx
+// app/products/[id]/page.jsx
+import ProductCard from '../../product-card';
+import products from '../../products';
+
+export const dynamicParams = false;
+
+export function generateStaticParams() {
+  return products.map((_, idx) => ({
+    id: String(idx),
+  }));
+}
+
+export async function generateMetadata({ params }) {
+  let { id } = await params;
+  return {
+    title: products[id].name,
+  };
+}
+
+export default async function Page({ params }) {
+  let idx = Number((await params).id);
+  let items = [
+    products[idx],
+    products[(idx + 1) % products.length],
+  ];
+  return (
+    <>
+      <h1>{products[idx].name}</h1>
+      {items.map((item) => (
+        <ProductCard key={item.name} name={item.name} price={item.price} />
+      ))}
+    </>
+  );
+}
+```
+
+```js
+// next.config.js
+export default {
+  output: 'export',
+};
+```
+
+```bash
+npx next build
+```
+
+The pages are in `out/products`.
+
+### Measure
+
+Use the commands from [Install and build in CI](#install-and-build-in-ci). For Next.js, delete `out` together with `.next` before each build. This is the size of the built site in bytes, with `dist` for JSDA-Kit and `out` for Next.js:
+
+```bash
+find dist -type f -exec cat {} + | wc -c
+```
+
+These times are also medians of at least five runs, measured on 1 and 2 January 2027 on the same computer.
